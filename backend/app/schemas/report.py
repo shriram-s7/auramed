@@ -111,8 +111,7 @@ class ReportSectionRotterdamCriteria(BaseModel):
 
 
 class ReportContent(BaseModel):
-    workflow_version: int | None = None
-    review: dict[str, Any] = Field(default_factory=dict)
+    sharing: dict[str, Any] = Field(default_factory=dict)
     template: str = "Standard Clinical Report"
     options: ReportOptions = Field(default_factory=ReportOptions)
     patient_information: ReportSectionPatientInfo | None = None
@@ -129,6 +128,7 @@ class ReportContent(BaseModel):
 
 
 class ReportDetailResponse(BaseModel):
+    can_manage: bool = True
     id: uuid.UUID
     scan_id: uuid.UUID
     patient_id: uuid.UUID
@@ -192,6 +192,7 @@ class ShareReportRequest(BaseModel):
     share_with_physician: bool = False
     physician_id: str | None = None
     message: str | None = None
+    sections: dict[str, bool] | None = None
 
 
 class SignReportResponse(BaseModel):

@@ -149,6 +149,8 @@ def generate_report_pdf(
     Main PDF generation service entry point.
     Tries WeasyPrint first; if unavailable, falls back to ReportLab.
     """
+    if '_shared_sections' in (getattr(report, 'content', {}) or {}):
+        return _generate_with_reportlab(report, scan, patient, doctor)
     try:
         import weasyprint  # noqa: F401
         return _generate_with_weasyprint(report, scan, patient, doctor)
@@ -523,6 +525,7 @@ def _generate_with_reportlab(
     # -----------------------------------------------------------------
     # SECTION 2 - CLINICAL SUMMARY
     # -----------------------------------------------------------------
+    export_section_start = len(story)
     story.append(make_section_header("2. Clinical Summary"))
     story.append(Spacer(1, 4))
     clin_sum = content.get("clinical_summary", {})
@@ -568,9 +571,13 @@ def _generate_with_reportlab(
         story.append(input_table)
     story.append(Spacer(1, 10))
 
+    if content.get("_shared_sections", {}).get("clinical_summary") is False:
+        del story[export_section_start:]
+
     # -----------------------------------------------------------------
     # SECTION 3 - IMAGING FINDINGS
     # -----------------------------------------------------------------
+    export_section_start = len(story)
     story.append(make_section_header("3. Imaging Findings"))
     story.append(Spacer(1, 4))
     img_findings = content.get("imaging_findings", {})
@@ -627,9 +634,13 @@ def _generate_with_reportlab(
         story.append(Paragraph("<i>AI focus area: see digital report</i>", body_muted))
     story.append(Spacer(1, 10))
 
+    if content.get("_shared_sections", {}).get("imaging_findings") is False:
+        del story[export_section_start:]
+
     # -----------------------------------------------------------------
     # SECTION 4 - AI AND CLINICAL ASSESSMENT
     # -----------------------------------------------------------------
+    export_section_start = len(story)
     story.append(make_section_header("4. AI and Clinical Assessment"))
     story.append(Spacer(1, 4))
 
@@ -637,19 +648,13 @@ def _generate_with_reportlab(
     formula_name = MODULE_FORMULA_NAMES.get(module_key, "Clinical Formula")
 
     img_score = getattr(scan, "image_model_score", None)
-    if img_score is None:
-        img_score = 0.75
     form_score = getattr(scan, "formula_score", None)
-    if form_score is None:
-        form_score = 0.65
     fus_score = getattr(scan, "fusion_score", None)
-    if fus_score is None:
-        fus_score = round(0.55 * img_score + 0.45 * form_score, 3)
 
     raw_risk = getattr(scan, "risk_level", None)
     if hasattr(raw_risk, "value"):
         raw_risk = raw_risk.value
-    risk_level_str = (raw_risk or "Moderate").upper()
+    risk_level_str = (raw_risk or "Not assessed").upper()
 
     fusion_res = reasoning.get("fusion_result") or {}
     formula_res = reasoning.get("formula_result") or {}
@@ -692,17 +697,17 @@ def _generate_with_reportlab(
             ],
             [
                 Paragraph(f"AI Image Model ({model_name})", body_p),
-                Paragraph(f"{img_score:.3f}", body_center_p),
+                Paragraph(f"{img_score:.3f}" if img_score is not None else "Not available", body_center_p),
                 Paragraph(img_interp, body_p),
             ],
             [
                 Paragraph(f"Clinical Formula ({formula_name})", body_p),
-                Paragraph(f"{form_score:.3f}", body_center_p),
+                Paragraph(f"{form_score:.3f}" if form_score is not None else "Not available", body_center_p),
                 Paragraph(form_interp, body_p),
             ],
             [
                 Paragraph("Fusion (Weighted Average)", body_p),
-                Paragraph(f"{fus_score:.3f}", body_center_p),
+                Paragraph(f"{fus_score:.3f}" if fus_score is not None else "Not available", body_center_p),
                 Paragraph(f"Risk Level: <b>{risk_level_str}</b>", body_p),
             ],
         ]
@@ -810,6 +815,9 @@ def _generate_with_reportlab(
         story.append(note_p)
         story.append(Spacer(1, 10))
 
+    if content.get("_shared_sections", {}).get("ai_results") is False:
+        del story[export_section_start:]
+
     # -----------------------------------------------------------------
     # SECTION 5 - FINAL RISK ASSESSMENT (Bordered Box with colored border & 12pt padding)
     # -----------------------------------------------------------------
@@ -885,17 +893,17 @@ def _generate_with_reportlab(
     conf_res = reasoning.get("confidence_result") or {}
     conf_score = getattr(scan, "confidence_score", None)
     if conf_score is None:
-        conf_score = conf_res.get("confidence_score", 0.84)
+        conf_score = conf_res.get("confidence_score")
     conf_label = conf_res.get("confidence_level") or (
-        "High" if conf_score >= 0.7 else "Moderate"
+        "Not available" if conf_score is None else "High" if conf_score >= 0.7 else "Moderate"
     )
-    story.append(Paragraph(f"<b>AI Confidence:</b> {conf_label} ({conf_score * 100:.1f}%)", body_p))
+    story.append(Paragraph(f"<b>AI Confidence:</b> {conf_label}" + (f" ({conf_score * 100:.1f}%)" if conf_score is not None else ""), body_p))
 
     # Reasons
     conf_reasons = (
         conf_res.get("reasons")
         or reasoning.get("confidence_explanation", {}).get("reasons_high", [])
-        or ["Consistent clinical parameter inputs", "Visual pattern agreement across diagnostic layers"]
+        or []
     )
     if conf_reasons:
         for r in conf_reasons:
@@ -1035,30 +1043,26 @@ def generate_clinical_report_pdf(report_data: dict) -> bytes:
     })
 
     doctor_mock = DictAdapter({
-        "full_name": report_data.get("signed_by_doctor_name", "Dr. Mehta"),
-        "registration_number": report_data.get("signed_by_doctor_reg", "TNMC123456"),
+        "full_name": report_data.get("signed_by_doctor_name", "Not specified"),
+        "registration_number": report_data.get("signed_by_doctor_reg", "Not recorded"),
         "specialty": report_data.get("signed_by_doctor_specialty", "Clinical Specialist"),
         "hospital": report_data.get("signed_by_doctor_hospital", "AuraMed Hospital"),
     })
 
     scan_mock = DictAdapter({
-        "module": "breast",
-        "scan_date": date.today(),
+        "module": report_data.get("module", "breast"),
+        "scan_date": report_data.get("scan_date", date.today()),
         "clinical_inputs": content.get("clinical_summary", {}).get("factors", {}),
         "reasoning": {
             "image_findings": content.get("imaging_findings", {}).get("findings_bullets", []),
             "grad_cam_base64": content.get("imaging_findings", {}).get("grad_cam_base64"),
         },
         "ai_suggestions": {},
-        "image_model_score": 0.75,
-        "formula_score": 0.65,
-        "fusion_score": 0.70,
+        "image_model_score": report_data.get("image_model_score"),
+        "formula_score": report_data.get("formula_score"),
+        "fusion_score": report_data.get("fusion_score"),
         "risk_level": content.get("risk_assessment", {}).get("risk_level", "low"),
-        "confidence_score": 0.85,
+        "confidence_score": report_data.get("confidence_score"),
     })
 
     return generate_report_pdf(report_mock, scan_mock, patient_mock, doctor_mock)
-
-
-# Canonical clinician content is used by both doctor and patient downloads.
-from app.services.clinical_record import clinical_pdf as generate_report_pdf

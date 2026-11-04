@@ -47,6 +47,7 @@ class ModuleStatus(BaseModel):
     has_scans: bool
     last_scan_date: datetime.date | None
     last_scan_id: uuid.UUID | None
+    last_scan_status: str | None = None
     risk_level: str | None
     next_followup_date: datetime.date | None
 

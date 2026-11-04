@@ -1,3 +1,5 @@
+import useDataSync from '../../hooks/useDataSync'
+import { useDraftState } from '../../hooks/useDraftState'
 import React, { useState, useEffect, useMemo } from 'react'
 import {
   ScanLine,
@@ -16,11 +18,12 @@ import RotterdamBadge from '../../components/common/RotterdamBadge'
 import { fetchAdminScans } from '../../services/adminService'
 
 export default function AdminScans() {
+  useDataSync(() => loadScans())
   const [loading, setLoading] = useState(true)
   const [scans, setScans] = useState([])
-  const [moduleFilter, setModuleFilter] = useState('all')
-  const [riskFilter, setRiskFilter] = useState('all')
-  const [searchQuery, setSearchQuery] = useState('')
+  const [moduleFilter, setModuleFilter] = useDraftState('moduleFilter', 'all')
+  const [riskFilter, setRiskFilter] = useDraftState('riskFilter', 'all')
+  const [searchQuery, setSearchQuery] = useDraftState('searchQuery', '')
   const [toastMessage, setToastMessage] = useState(null)
 
   const showToast = (text, type = 'success') => {

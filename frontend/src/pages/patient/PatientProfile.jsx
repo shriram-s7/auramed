@@ -1,3 +1,4 @@
+import { useDraftState, useServerDraftState } from '../../hooks/useDraftState'
 import React, { useState, useEffect } from 'react'
 import {
   User,
@@ -24,14 +25,15 @@ import {
 
 export default function PatientProfile() {
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [profile, setProfile] = useState(null)
 
   // Editable fields
-  const [phone, setPhone] = useState('')
-  const [emergencyContact, setEmergencyContact] = useState('')
-  const [address, setAddress] = useState('')
-  const [emailNotifs, setEmailNotifs] = useState(true)
-  const [smsNotifs, setSmsNotifs] = useState(true)
+  const [phone, setPhone, hydratePhone, commitPhone] = useServerDraftState('phone', '')
+  const [emergencyContact, setEmergencyContact, hydrateEmergencyContact, commitEmergencyContact] = useServerDraftState('emergencyContact', '')
+  const [address, setAddress, hydrateAddress, commitAddress] = useServerDraftState('address', '')
+  const [emailNotifs, setEmailNotifs, hydrateEmailNotifs, commitEmailNotifs] = useServerDraftState('emailNotifs', true)
+  const [smsNotifs, setSmsNotifs, hydrateSmsNotifs, commitSmsNotifs] = useServerDraftState('smsNotifs', true)
 
   // Change password fields
   const [currentPassword, setCurrentPassword] = useState('')
@@ -40,7 +42,7 @@ export default function PatientProfile() {
 
   // Deletion modal
   const [showDeleteModal, setShowDeleteModal] = useState(false)
-  const [deleteReason, setDeleteReason] = useState('')
+  const [deleteReason, setDeleteReason] = useDraftState('deleteReason', '')
   const [toastMessage, setToastMessage] = useState(null)
   const [actionLoading, setActionLoading] = useState(false)
 
@@ -55,13 +57,13 @@ export default function PatientProfile() {
       const res = await fetchPatientProfile()
       const p = res.data
       setProfile(p)
-      setPhone(p.phone || '')
-      setEmergencyContact(p.emergency_contact || '')
-      setAddress(p.address || '')
-      setEmailNotifs(p.email_notifications !== false)
-      setSmsNotifs(p.sms_notifications !== false)
+      hydratePhone(p.phone || '')
+      hydrateEmergencyContact(p.emergency_contact || '')
+      hydrateAddress(p.address || '')
+      hydrateEmailNotifs(p.email_notifications !== false)
+      hydrateSmsNotifs(p.sms_notifications !== false)
     } catch (err) {
-      console.error(err)
+      setLoadError(err.response?.data?.detail || 'Could not load your profile. Please try again.')
     } finally {
       setLoading(false)
     }
@@ -82,6 +84,7 @@ export default function PatientProfile() {
         email_notifications: emailNotifs,
         sms_notifications: smsNotifs
       })
+      commitPhone(phone); commitEmergencyContact(emergencyContact); commitAddress(address); commitEmailNotifs(emailNotifs); commitSmsNotifs(smsNotifs)
       showToast('Contact details and notification preferences saved!')
     } catch (err) {
       console.error(err)
@@ -139,6 +142,7 @@ export default function PatientProfile() {
     }
   }
 
+  if (loadError) return <div className="p-8 text-center space-y-3" role="alert"><p className="text-danger">{loadError}</p><button className="rounded-lg bg-accent px-4 py-2 text-white" onClick={() => window.location.reload()}>Retry</button></div>
   if (loading || !profile) {
     return (
       <PatientLayout>

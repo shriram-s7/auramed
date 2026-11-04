@@ -1,16 +1,21 @@
 import { useState } from 'react'
+import { useDraftState } from '../../../hooks/useDraftState'
 import { Plus } from 'lucide-react'
 
 function NotesPanel({ notes, onAddNote }) {
-  const [draft, setDraft] = useState('')
+  const [draft, setDraft] = useDraftState('patientClinicalNote', '')
+  const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
   async function handleAdd() {
     if (!draft.trim()) return
     setSaving(true)
     try {
+      setError('')
       await onAddNote(draft.trim())
       setDraft('')
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Could not save the note. Your text is retained; please try again.')
     } finally {
       setSaving(false)
     }
@@ -18,6 +23,7 @@ function NotesPanel({ notes, onAddNote }) {
 
   return (
     <div className="space-y-4">
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <div className="rounded-xl border border-border bg-surface p-4">
         <textarea
           value={draft}

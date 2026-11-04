@@ -59,21 +59,35 @@ def load_cervical_model(model_path: str):
     Creates ViT-Base-Patch16-224 model with 5 output classes.
     Loads weights from disk or logs developer disclaimer.
     """
+    require_weights = os.getenv("REQUIRE_TRAINED_MODELS", "false").lower() == "true"
+    if require_weights and not os.path.isfile(model_path):
+        raise FileNotFoundError(f"Required cervical weights missing: {model_path}")
     model = timm.create_model(
         "vit_base_patch16_224",
         pretrained=False,
         num_classes=5,
     )
 
-    if not os.path.isfile(model_path):
-        raise FileNotFoundError(f"Trained weights unavailable: {model_path}")
-    try:
-        state_dict = torch.load(model_path, map_location="cpu", weights_only=True)
-        if isinstance(state_dict, dict) and "model_state_dict" in state_dict:
-            state_dict = state_dict["model_state_dict"]
-        model.load_state_dict(state_dict, strict=True)
-    except Exception as exc:
-        raise RuntimeError("Trained weights could not be loaded; inference is unavailable") from exc
+    if os.path.exists(model_path):
+        try:
+            state_dict = torch.load(model_path, map_location="cpu", weights_only=False)
+            if isinstance(state_dict, dict) and "model_state_dict" in state_dict:
+                state_dict = state_dict["model_state_dict"]
+            model.load_state_dict(state_dict)
+            logger.info("Successfully loaded cervical cytology ViT weights from %s", model_path)
+        except Exception as e:
+            if require_weights:
+                raise RuntimeError("Required cervical weights could not be loaded") from e
+            logger.warning(
+                "Failed to load cervical weights from %s: %s. Using development weights.",
+                model_path, str(e),
+            )
+    else:
+        logger.warning(
+            "Cervical model weights not found at %s. Using random weights for development. "
+            "Results will not be clinically meaningful until real trained weights are provided.",
+            model_path,
+        )
 
     model.eval()
     return model

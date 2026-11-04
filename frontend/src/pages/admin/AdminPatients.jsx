@@ -1,3 +1,5 @@
+import useDataSync from '../../hooks/useDataSync'
+import { useDraftState } from '../../hooks/useDraftState'
 import React, { useState, useEffect, useMemo } from 'react'
 import {
   Users,
@@ -21,10 +23,11 @@ import InitialsAvatar from '../../components/common/InitialsAvatar'
 import { fetchAdminPatients, deleteAdminPatient } from '../../services/adminService'
 
 export default function AdminPatients() {
+  useDataSync(() => loadPatients())
   const [loading, setLoading] = useState(true)
   const [patients, setPatients] = useState([])
-  const [searchQuery, setSearchQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all')
+  const [searchQuery, setSearchQuery] = useDraftState('searchQuery', '')
+  const [statusFilter, setStatusFilter] = useDraftState('statusFilter', 'all')
   const [actionLoading, setActionLoading] = useState(false)
   const [selectedPatient, setSelectedPatient] = useState(null)
   const [showDeleteModal, setShowDeleteModal] = useState(false)

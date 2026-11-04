@@ -1,12 +1,12 @@
-// DEV ONLY — Remove this component before production deployment
-// To remove: delete this file and remove its import from App.jsx
+// Public demo deployment opts in explicitly; authentication still uses the API.
 
 import React, { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import api from '../../services/api'
+import { BACKEND_CONNECTED, HOSTED_DEMO } from '../../config/demoAccess'
 
-const TEST_ACCOUNTS = {
+export const TEST_ACCOUNTS = {
   ADMIN: [
     {
       id: 'testadmin1',
@@ -79,15 +79,11 @@ const TEST_ACCOUNTS = {
 }
 
 export default function DevTestingPanel() {
-  // Safety guard: only render in development mode
-  if (import.meta.env.MODE !== 'development') {
-    return null
-  }
-
   const [isOpen, setIsOpen] = useState(false)
   const [loadingId, setLoadingId] = useState(null)
   const [toast, setToast] = useState(null)
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const { token, role: currentRole, setDirectAuth } = useAuth()
 
   // Decode active user email from token
@@ -110,6 +106,12 @@ export default function DevTestingPanel() {
   }, [toast])
 
   const handleLogin = async (account) => {
+    if (!BACKEND_CONNECTED) {
+      navigate('/login', { state: { demoAccount: { email: account.email, password: account.password } } })
+      setIsOpen(false)
+      setToast('Demo credentials filled. Online sign-in awaits the backend connection.')
+      return
+    }
     try {
       setLoadingId(account.id)
       // POST to /api/auth/login with account's email and password
@@ -137,6 +139,7 @@ export default function DevTestingPanel() {
     }
   }
 
+  if (pathname !== '/login' && !pathname.startsWith('/login/')) return null
   return (
     <>
       {/* Small Toast Notification */}
@@ -157,11 +160,13 @@ export default function DevTestingPanel() {
           <button
             id="dev-panel-toggle"
             onClick={() => setIsOpen(true)}
-            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full font-semibold text-xs bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/25 transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer border border-amber-400/40"
-            title="Open Dev Testing Accounts Panel"
+            className="flex items-center gap-2 px-5 py-3 rounded-full font-bold text-sm bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg shadow-amber-500/25 transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer border border-amber-200/60"
+            title="Open demo and dev login accounts"
+            aria-expanded={isOpen}
+            aria-controls="dev-panel-card"
           >
             <span className="text-sm">🧪</span>
-            <span>Dev</span>
+            <span>Demo / Dev Login</span>
           </button>
         ) : (
           /* Expanded State: 280px Card */
@@ -174,7 +179,7 @@ export default function DevTestingPanel() {
               <div className="flex items-center gap-1.5">
                 <span className="text-base">🧪</span>
                 <span className="font-bold text-xs tracking-wider uppercase text-amber-400">
-                  Dev Testing Panel
+                  Demo / Dev Login
                 </span>
               </div>
               <button
@@ -187,9 +192,13 @@ export default function DevTestingPanel() {
               </button>
             </div>
 
+            <p className="mb-3 rounded-lg bg-amber-400/10 border border-amber-400/30 p-3 text-xs text-amber-200 leading-relaxed">
+              {HOSTED_DEMO ? 'Choose a public sample account. Nine saved model examples work online; use Doctor to start.' : BACKEND_CONNECTED ? 'Choose a sample account to sign in. Use demonstration data only.' : 'Frontend preview: choose an account to fill the login form. Sign-in and models need the backend connection.'}
+            </p>
+
             {/* Test Accounts Grouped by Role */}
             <div className="space-y-3 max-h-[70vh] overflow-y-auto pr-1">
-              {Object.entries(TEST_ACCOUNTS).map(([groupTitle, accounts]) => (
+              {Object.entries(TEST_ACCOUNTS).map(([groupTitle, allAccounts]) => { const accounts = HOSTED_DEMO ? allAccounts.slice(0, 1) : allAccounts; return (
                 <div key={groupTitle}>
                   {/* Role Section Label */}
                   <div className="text-[10px] font-bold tracking-widest text-slate-400 uppercase mb-1.5 px-1">
@@ -238,7 +247,7 @@ export default function DevTestingPanel() {
                     })}
                   </div>
                 </div>
-              ))}
+              )})}
             </div>
 
             {/* Active Account Status Bar */}
@@ -252,7 +261,7 @@ export default function DevTestingPanel() {
               {activeEmail && (
                 <span className="text-emerald-400 flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                  Live
+                  {HOSTED_DEMO ? 'Demo' : 'Live'}
                 </span>
               )}
             </div>

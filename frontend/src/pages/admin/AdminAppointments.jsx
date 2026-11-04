@@ -1,3 +1,5 @@
+import useDataSync from '../../hooks/useDataSync'
+import { useDraftState } from '../../hooks/useDraftState'
 import React, { useState, useEffect, useMemo } from 'react'
 import {
   Calendar,
@@ -15,10 +17,11 @@ import AdminLayout from '../../components/admin/AdminLayout'
 import { fetchAdminAppointments, cancelAdminAppointment } from '../../services/adminService'
 
 export default function AdminAppointments() {
+  useDataSync(() => loadAppointments())
   const [loading, setLoading] = useState(true)
   const [appointments, setAppointments] = useState([])
-  const [statusFilter, setStatusFilter] = useState('all')
-  const [searchQuery, setSearchQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useDraftState('statusFilter', 'all')
+  const [searchQuery, setSearchQuery] = useDraftState('searchQuery', '')
   const [toastMessage, setToastMessage] = useState(null)
   const [cancellingId, setCancellingId] = useState(null)
 

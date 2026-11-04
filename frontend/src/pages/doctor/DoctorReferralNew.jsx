@@ -1,5 +1,7 @@
+import { referralReturnPath } from '../../utils/workflow'
+import { useDraftState, clearPageDraft } from '../../hooks/useDraftState'
 import React, { useState, useEffect, useMemo } from 'react'
-import { useParams, useNavigate, Link } from 'react-router-dom'
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom'
 import {
   UserCheck,
   Send,
@@ -34,6 +36,12 @@ import { fetchPatients } from '../../services/patientService'
 export default function DoctorReferralNew() {
   const { patientId } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
+  const query = new URLSearchParams(location.search)
+  const scanId = query.get('scanId')
+  const returnTo = referralReturnPath(query.get('returnTo'), patientId)
+  const scope = `${location.pathname}:${scanId || 'latest'}`
+  const useReferralDraft = (field, initial) => useDraftState(field, initial, scope)
 
   // State
   const [loading, setLoading] = useState(true)
@@ -42,24 +50,24 @@ export default function DoctorReferralNew() {
   const [specialists, setSpecialists] = useState([])
 
   // Section 1: Referral Details
-  const [specialty, setSpecialty] = useState('Surgical Oncology')
-  const [reason, setReason] = useState('')
-  const [priority, setPriority] = useState('urgent') // 'routine' | 'urgent' | 'emergency'
+  const [specialty, setSpecialty] = useReferralDraft('specialty', '')
+  const [reason, setReason] = useReferralDraft('reason', '')
+  const [priority, setPriority] = useReferralDraft('priority', '') // 'routine' | 'urgent' | 'emergency'
 
   // Section 2: Attachments & Notes
-  const [attachScans, setAttachScans] = useState(true)
-  const [attachAiSummary, setAttachAiSummary] = useState(true)
-  const [attachReport, setAttachReport] = useState(true)
-  const [clinicalNotes, setClinicalNotes] = useState('')
+  const [attachScans, setAttachScans] = useReferralDraft('attachScans', true)
+  const [attachAiSummary, setAttachAiSummary] = useReferralDraft('attachAiSummary', true)
+  const [attachReport, setAttachReport] = useReferralDraft('attachReport', true)
+  const [clinicalNotes, setClinicalNotes] = useReferralDraft('clinicalNotes', '')
 
   // Section 3: Select Specialist
-  const [specialistTab, setSpecialistTab] = useState('internal') // 'internal' | 'external'
-  const [selectedSpecialist, setSelectedSpecialist] = useState(null)
-  const [specialistSearch, setSpecialistSearch] = useState('')
-  const [locationFilter, setLocationFilter] = useState('all')
+  const [specialistTab, setSpecialistTab] = useReferralDraft('specialistTab', 'internal') // 'internal' | 'external'
+  const [selectedSpecialist, setSelectedSpecialist] = useReferralDraft('selectedSpecialist', null)
+  const [specialistSearch, setSpecialistSearch] = useReferralDraft('specialistSearch', '')
+  const [locationFilter, setLocationFilter] = useReferralDraft('locationFilter', 'all')
 
   // External specialist fields
-  const [externalSpecialist, setExternalSpecialist] = useState({
+  const [externalSpecialist, setExternalSpecialist] = useReferralDraft('externalSpecialist', {
     name: '',
     hospital: '',
     department: '',
@@ -75,6 +83,7 @@ export default function DoctorReferralNew() {
   const [toastMessage, setToastMessage] = useState(null)
   const [referralSent, setReferralSent] = useState(false)
   const [sentReferralId, setSentReferralId] = useState(null)
+  const [savedSpecialist, setSavedSpecialist] = useState('')
 
   const showToast = (msg, type = 'success') => {
     setToastMessage({ text: msg, type })
@@ -87,9 +96,7 @@ export default function DoctorReferralNew() {
       .then(res => {
         const specs = res.data || []
         setSpecialists(specs)
-        if (specs.length > 0 && !selectedSpecialist) {
-          setSelectedSpecialist(specs[0])
-        }
+
       })
       .catch(err => console.error('Failed to load specialists:', err))
   }, [])
@@ -100,28 +107,16 @@ export default function DoctorReferralNew() {
       try {
         setLoading(true)
         if (patientId) {
-          const res = await fetchPatientReferralContext(patientId)
+          const res = await fetchPatientReferralContext(patientId, scanId)
           const data = res.data
           setPatientContext(data)
           if (data.suggested_reason) {
-            setReason(data.suggested_reason)
+            setReason(previous => previous || data.suggested_reason)
           }
-          if (data.risk_level === 'high' || data.risk_level === 'critical') {
-            setPriority('urgent')
-          }
+          setPriority(previous => previous || (['high', 'critical'].includes(data.risk_level) ? 'urgent' : 'routine'))
         } else {
-          // If no patientId is in URL, fetch list and pick first
-          const pRes = await fetchPatients({ page_size: 20 })
-          const pts = pRes.data?.items || []
-          setAllPatients(pts)
-          if (pts.length > 0) {
-            const firstId = pts[0].id
-            const ctxRes = await fetchPatientReferralContext(firstId)
-            setPatientContext(ctxRes.data)
-            if (ctxRes.data.suggested_reason) {
-              setReason(ctxRes.data.suggested_reason)
-            }
-          }
+          const pRes = await fetchPatients({ page_size: 100 })
+          setAllPatients(pRes.data?.items || [])
         }
       } catch (err) {
         console.error('Error loading patient context:', err)
@@ -131,23 +126,19 @@ export default function DoctorReferralNew() {
       }
     }
     loadData()
-  }, [patientId])
+  }, [patientId, scanId])
+
+  useEffect(() => {
+    if (!patientContext || !specialists.length) return
+    const suggested = specialists.find(item => item.specialty === ({ breast: 'Surgical Oncology', cervical: 'Gynecologic Oncology', pcos: 'Endocrinology & Reproductive Medicine' }[patientContext.module]))
+    if (suggested) {
+      setSelectedSpecialist(previous => previous || suggested)
+      setSpecialty(previous => previous || suggested.specialty)
+    }
+  }, [patientContext, specialists])
 
   // If user changes patient from dropdown
-  const handleSelectDifferentPatient = async newPid => {
-    try {
-      setLoading(true)
-      const res = await fetchPatientReferralContext(newPid)
-      setPatientContext(res.data)
-      if (res.data.suggested_reason) {
-        setReason(res.data.suggested_reason)
-      }
-    } catch (err) {
-      console.error(err)
-    } finally {
-      setLoading(false)
-    }
-  }
+  const handleSelectDifferentPatient = newPid => navigate(`/doctor/referrals/new/${newPid}`)
 
   // Filtered specialists
   const filteredSpecialists = useMemo(() => {
@@ -172,12 +163,14 @@ export default function DoctorReferralNew() {
 
   // Submit referral
   const handleSendReferral = async (isDraft = false) => {
-    if (!patientContext) return
+    if (isDraft) { showToast('Draft retained in this browser. Return to this patient to continue.'); return }
+    if (!patientContext) { showToast('Choose a patient first.', 'error'); return }
     if (!reason.trim()) {
       showToast('Please enter the clinical reason for referral', 'error')
       return
     }
 
+    if ((specialistTab === 'internal' && !selectedSpecialist) || (specialistTab === 'external' && !externalSpecialist.name.trim())) { showToast('Choose or enter a specialist.', 'error'); return }
     const targetSpecName =
       specialistTab === 'internal'
         ? (selectedSpecialist?.name || 'Assigned Specialist')
@@ -187,6 +180,9 @@ export default function DoctorReferralNew() {
       setActionLoading(true)
       const payload = {
         patient_id: patientContext.patient_id,
+        scan_id: patientContext.scan_id,
+        specialist_id: specialistTab === 'internal' ? selectedSpecialist?.id : undefined,
+        hospital: specialistTab === 'internal' ? selectedSpecialist?.hospital : externalSpecialist.hospital,
         to_specialist: targetSpecName,
         specialty,
         reason: reason.trim(),
@@ -203,11 +199,13 @@ export default function DoctorReferralNew() {
 
       const res = await createReferral(payload)
       setSentReferralId(res.data?.id || 'REF-NEW')
+      setSavedSpecialist(targetSpecName)
       setReferralSent(true)
-      showToast(isDraft ? 'Referral saved as draft' : 'Referral sent to specialist successfully!')
+      clearPageDraft(scope)
+      showToast('Referral recorded. Track it from the referral list; external delivery is not automatic.')
     } catch (err) {
       console.error('Failed to create referral:', err)
-      showToast('Failed to dispatch referral to specialist', 'error')
+      showToast('Failed to record referral', 'error')
     } finally {
       setActionLoading(false)
     }
@@ -237,6 +235,7 @@ export default function DoctorReferralNew() {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800 p-6 space-y-6">
+      <Link className="care-text-link" to={returnTo}>← Return to examination / patient record</Link>
       {/* Toast Notification */}
       {toastMessage && (
         <div className={`fixed top-4 right-4 z-50 px-4 py-3 rounded-xl shadow-lg border text-sm font-medium flex items-center space-x-2 transition-all ${
@@ -265,7 +264,7 @@ export default function DoctorReferralNew() {
             Referral to Specialist
           </h1>
           <p className="text-sm text-slate-500">
-            Dispatch diagnostic imaging, multi-modal AI findings, and clinical reports to oncology and surgical specialists
+            Review and record the specialist referral for this examination.
           </p>
         </div>
 
@@ -308,7 +307,7 @@ export default function DoctorReferralNew() {
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 mt-1">
-                <span>{patientContext.age ? `${patientContext.age} yrs` : '42 yrs'}</span>
+                <span>{patientContext.age ? `${patientContext.age} yrs` : 'Age not recorded'}</span>
                 <span>•</span>
                 <span>{patientContext.gender}</span>
                 <span>•</span>
@@ -366,11 +365,12 @@ export default function DoctorReferralNew() {
         <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-2xl p-5 flex items-start space-x-3 shadow-xs">
           <CheckCircle2 className="w-6 h-6 text-emerald-600 flex-shrink-0 mt-0.5" />
           <div className="space-y-1">
-            <h4 className="font-bold text-sm">Specialist Referral Dispatched Successfully</h4>
+            <h4 className="font-bold text-sm">Specialist Referral Recorded</h4>
             <p className="text-xs text-emerald-800 leading-relaxed">
-              Target specialist <span className="font-bold">{specialistTab === 'internal' ? selectedSpecialist?.name : externalSpecialist.name}</span> has been securely notified via clinical email with full diagnostic imaging attachments and AI risk assessments.
+              Target specialist <span className="font-bold">{savedSpecialist}</span> has been recorded in the referral. External email delivery and image transfer require separate arrangements.
             </p>
             <div className="pt-2 flex items-center space-x-3">
+              <Link className="care-primary" to={returnTo}>Return to examination →</Link>
               <Link
                 to="/doctor/referrals"
                 className="text-xs font-bold text-emerald-700 hover:text-emerald-900 underline"
@@ -386,7 +386,7 @@ export default function DoctorReferralNew() {
           Left Column (xl:col-span-8): Section 1 (Referral Details), Section 2 (Attach Info), Section 3 (Select Specialist)
           Right Sidebar (xl:col-span-4): Section 4 (Review and Send)
       */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+      <div hidden={referralSent} className={referralSent ? 'hidden' : "grid grid-cols-1 xl:grid-cols-12 gap-6 items-start"}>
         {/* LEFT COLUMN: Sections 1, 2, 3 */}
         <div className="xl:col-span-8 space-y-6">
           {/* SECTION 1: REFERRAL DETAILS */}
@@ -411,9 +411,9 @@ export default function DoctorReferralNew() {
                 >
                   <option value="Surgical Oncology">Surgical Oncology</option>
                   <option value="Gynecologic Oncology">Gynecologic Oncology</option>
-                  <option value="Radiology">Diagnostic Radiology & Interventional</option>
+                  <option value="Diagnostic Radiology">Diagnostic Radiology & Interventional</option>
                   <option value="General Surgery">General Surgery</option>
-                  <option value="Endocrinology">Endocrinology & Reproductive Medicine</option>
+                  <option value="Endocrinology & Reproductive Medicine">Endocrinology & Reproductive Medicine</option>
                   <option value="Other">Other Specialty</option>
                 </select>
               </div>
@@ -424,7 +424,7 @@ export default function DoctorReferralNew() {
                   <label className="font-semibold text-slate-700">
                     Clinical Reason for Referral *
                   </label>
-                  <span className="text-[11px] text-teal-600 font-medium">Pre-filled from AI Clinical Findings</span>
+                  <span className="text-[11px] text-teal-600 font-medium">Suggested from this examination · review before saving</span>
                 </div>
                 <textarea
                   rows={4}
@@ -603,7 +603,7 @@ export default function DoctorReferralNew() {
                 <h2 className="text-sm font-bold text-slate-900 tracking-tight">Select Specialist / Hospital</h2>
               </div>
 
-              {/* Tab Bar: Internal Specialists vs External Referral */}
+              {/* Tab Bar: Example Specialists vs External Referral */}
               <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200 text-xs">
                 <button
                   type="button"
@@ -614,7 +614,7 @@ export default function DoctorReferralNew() {
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  Internal Specialists
+                  Example Specialists
                 </button>
                 <button
                   type="button"
@@ -806,7 +806,7 @@ export default function DoctorReferralNew() {
               <span className="w-6 h-6 rounded-full bg-teal-100 text-teal-800 font-bold text-xs flex items-center justify-center">
                 4
               </span>
-              <h2 className="text-sm font-bold text-slate-900 tracking-tight">Review and Send Referral</h2>
+              <h2 className="text-sm font-bold text-slate-900 tracking-tight">Review and Record Referral</h2>
             </div>
 
             {/* Summary of referral (Prompt spec: Patient, Specialty, Priority badge, Attachments list, Referring Doctor with reg number) */}
@@ -887,7 +887,7 @@ export default function DoctorReferralNew() {
                 className="w-full py-2.5 px-4 bg-teal-600 hover:bg-teal-700 active:bg-teal-800 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-xs flex items-center justify-center space-x-2 transition-all"
               >
                 <Send className="w-4 h-4" />
-                <span>{referralSent ? 'Referral Sent' : 'Send Referral to Specialist'}</span>
+                <span>{referralSent ? 'Referral Recorded' : 'Record Referral'}</span>
               </button>
 
               <button
@@ -914,7 +914,7 @@ export default function DoctorReferralNew() {
                 <div className="flex items-center space-x-2.5 text-slate-600">
                   <div className={`w-2.5 h-2.5 rounded-full ${referralSent ? 'bg-teal-600 ring-4 ring-teal-100' : 'bg-slate-300'}`} />
                   <span className={referralSent ? 'font-bold text-slate-900' : 'text-slate-400'}>
-                    2. Sent to Specialist {referralSent ? '(Transmitted)' : '(Pending)'}
+                    2. Delivery to Specialist (Arrange separately)
                   </span>
                 </div>
 
@@ -942,7 +942,7 @@ export default function DoctorReferralNew() {
             <div className="bg-sky-50 border border-sky-200/80 rounded-xl p-3 text-sky-800 text-[11px] flex items-start space-x-2">
               <Info className="w-4 h-4 text-sky-600 flex-shrink-0 mt-0.5" />
               <p className="leading-relaxed">
-                The specialist will receive an email notification with all attached clinical information, raw DICOM data, and direct viewer links.
+                This saves a referral in AuraMed. It does not send an email or transfer raw imaging files. Arrange delivery with the specialist through your care team.
               </p>
             </div>
           </div>

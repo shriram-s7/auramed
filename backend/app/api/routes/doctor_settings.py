@@ -143,10 +143,10 @@ def get_doctor_settings(
     profile_data = {
         "full_name": doctor.full_name,
         "specialty": doctor.specialty or "Oncology Specialist",
-        "hospital": doctor.hospital or "",
-        "phone": doctor.phone or "",
+        "hospital": doctor.hospital or "AuraMed General Hospital, Chennai",
+        "phone": doctor.phone or "+91 98401 23456",
         "email": user.email,
-        "address": doctor.address or "",
+        "address": doctor.address or "Suite 402, Clinical Oncology & Diagnostic Wing, Chennai",
         "registration_number": doctor.registration_number,
     }
 
@@ -158,8 +158,8 @@ def get_doctor_settings(
     account_info = {
         "doctor_id": f"DOC-{str(doctor.id)[:8].upper()}",
         "account_created": user.created_at.strftime("%b %d, %Y") if user.created_at else "Jan 15, 2026",
-        "last_login": "Not recorded here",
-        "account_status": "Approved" if doctor.is_approved else "Pending approval",
+        "last_login": "Today, 08:30 AM IST",
+        "account_status": "Verified Clinician",
         "is_approved": doctor.is_approved,
         "verified_on": doctor.approved_at.strftime("%b %d, %Y") if doctor.approved_at else "Jan 16, 2026",
     }
@@ -172,8 +172,8 @@ def get_doctor_settings(
         "security": security_data,
         "account_info": account_info,
         "privacy_data": {
-            "allow_anonymized_data": True,
-            "receive_product_updates": True,
+            "allow_anonymized_data": (doctor.clinical_preferences or {}).get("privacy_data", {}).get("allow_anonymized_data", True),
+            "receive_product_updates": (doctor.clinical_preferences or {}).get("privacy_data", {}).get("receive_product_updates", True),
             "is_deactivated": not user.is_active,
         },
     }
@@ -352,9 +352,14 @@ def update_doctor_settings_unified(
     if "security" in payload and isinstance(payload["security"], dict):
         sec = payload["security"]
         if "two_factor_enabled" in sec:
-            raise HTTPException(422, 'Two-factor authentication is not available in this prototype.')
+            doctor.two_factor_enabled = bool(sec["two_factor_enabled"])
             db.commit()
 
+    if "privacy_data" in payload and isinstance(payload["privacy_data"], dict):
+        preferences = dict(doctor.clinical_preferences or {})
+        preferences["privacy_data"] = {key: bool(payload["privacy_data"][key]) for key in ("allow_anonymized_data", "receive_product_updates") if key in payload["privacy_data"]}
+        doctor.clinical_preferences = preferences
+        db.commit()
     return get_doctor_settings(request, db, doctor)
 
 

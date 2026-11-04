@@ -1,27 +1,12 @@
+import { useDraftState } from '../../../hooks/useDraftState'
 import { useState } from 'react'
 import { Calendar, CheckCircle2, Clock, X } from 'lucide-react'
+import { followupDate } from '../../../utils/workflow'
 import { scheduleFollowup } from '../../../services/scanResultsService'
 
-function calculateDefaultDate(intervalStr = '') {
-  const d = new Date()
-  const lower = intervalStr.toLowerCase()
-  if (lower.includes('1 week') || lower.includes('week')) {
-    d.setDate(d.getDate() + 7)
-  } else if (lower.includes('1 month') || lower.includes('month')) {
-    d.setDate(d.getDate() + 30)
-  } else if (lower.includes('2-3 months') || lower.includes('3 months')) {
-    d.setDate(d.getDate() + 75)
-  } else if (lower.includes('annual') || lower.includes('year')) {
-    d.setFullYear(d.getFullYear() + 1)
-  } else {
-    d.setDate(d.getDate() + 14)
-  }
-  return d.toISOString().split('T')[0]
-}
-
 function ScheduleFollowupModal({ scanId, interval, patientName, onClose, onSuccess }) {
-  const [scheduledDate, setScheduledDate] = useState(calculateDefaultDate(interval))
-  const [notes, setNotes] = useState(`Follow-up examination recommended: ${interval}`)
+  const [scheduledDate, setScheduledDate] = useDraftState('date', () => followupDate(interval), `followup:${scanId}`)
+  const [notes, setNotes] = useDraftState('notes', `Follow-up examination recommended: ${interval}`, `followup:${scanId}`)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [success, setSuccess] = useState(false)

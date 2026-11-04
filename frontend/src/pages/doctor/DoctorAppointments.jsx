@@ -1,3 +1,5 @@
+import useDataSync from '../../hooks/useDataSync'
+import { useDraftState } from '../../hooks/useDraftState'
 import React, { useState, useEffect, useMemo } from 'react'
 import {
   Calendar as CalendarIcon,
@@ -36,6 +38,7 @@ const MONTH_NAMES = [
 const DAYS_OF_WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 export default function DoctorAppointments() {
+  useDataSync(() => loadAppointmentsData())
   const [loading, setLoading] = useState(true)
   const [appointments, setAppointments] = useState([])
   const [stats, setStats] = useState({
@@ -46,9 +49,9 @@ export default function DoctorAppointments() {
   })
 
   // View mode: 'calendar' or 'list'
-  const [viewMode, setViewMode] = useState('calendar')
+  const [viewMode, setViewMode] = useDraftState('viewMode', 'calendar')
   // Calendar sub-view: 'month' | 'week' | 'day'
-  const [calendarScope, setCalendarScope] = useState('month')
+  const [calendarScope, setCalendarScope] = useDraftState('calendarScope', 'month')
 
   // Date navigation
   const [currentDate, setCurrentDate] = useState(new Date())
@@ -57,9 +60,9 @@ export default function DoctorAppointments() {
   const [selectedAppt, setSelectedAppt] = useState(null)
 
   // Filters
-  const [moduleFilter, setModuleFilter] = useState('all')
-  const [statusFilter, setStatusFilter] = useState('all')
-  const [searchQuery, setSearchQuery] = useState('')
+  const [moduleFilter, setModuleFilter] = useDraftState('moduleFilter', 'all')
+  const [statusFilter, setStatusFilter] = useDraftState('statusFilter', 'all')
+  const [searchQuery, setSearchQuery] = useDraftState('searchQuery', '')
 
   // Modals
   const [showScheduleModal, setShowScheduleModal] = useState(false)
@@ -69,7 +72,7 @@ export default function DoctorAppointments() {
 
   // Form states for schedule
   const [patientList, setPatientList] = useState([])
-  const [scheduleForm, setScheduleForm] = useState({
+  const [scheduleForm, setScheduleForm] = useDraftState('scheduleForm', {
     patient_id: '',
     appointment_type: 'Follow-up Consultation',
     scheduled_date: new Date().toISOString().split('T')[0],
@@ -107,7 +110,7 @@ export default function DoctorAppointments() {
         setSelectedAppt(items[0])
       } else if (selectedAppt) {
         const updated = items.find(a => a.id === selectedAppt.id)
-        if (updated) setSelectedAppt(updated)
+        setSelectedAppt(updated || items[0] || null)
       }
     } catch (err) {
       console.error('Failed to load appointments:', err)
@@ -246,7 +249,7 @@ export default function DoctorAppointments() {
   const upcomingFive = useMemo(() => {
     const today = new Date().toISOString().split('T')[0]
     return [...appointments]
-      .filter(a => a.status === 'scheduled' && a.scheduled_date >= today)
+      .filter(a => ['scheduled', 'rescheduled'].includes(a.status) && a.scheduled_date >= today)
       .sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date) || a.scheduled_time.localeCompare(b.scheduled_time))
       .slice(0, 5)
   }, [appointments])
@@ -270,8 +273,8 @@ export default function DoctorAppointments() {
   const handleOpenReschedule = () => {
     if (!selectedAppt) return
     setRescheduleData({
-      scheduled_date: selectedAppt.scheduled_date,
-      scheduled_time: selectedAppt.scheduled_time || '10:00',
+      scheduled_date: selectedAppt.pending_request?.date || selectedAppt.scheduled_date,
+      scheduled_time: selectedAppt.pending_request?.time || selectedAppt.scheduled_time || '10:00',
       notes: selectedAppt.notes || ''
     })
     setShowRescheduleModal(true)
@@ -893,6 +896,7 @@ export default function DoctorAppointments() {
                       <span>Doctor: {selectedAppt.doctor_name || 'Dr. Mehta'}</span>
                     </div>
 
+                    {selectedAppt.pending_request && <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs"><p className="font-semibold">Patient requested a new date</p><p>{selectedAppt.pending_request.date} at {selectedAppt.pending_request.time}</p><button onClick={handleOpenReschedule} className="mt-2 font-semibold text-teal-700 underline">Review and confirm request</button></div>}
                     {selectedAppt.notes && (
                       <div className="pt-2 border-t border-slate-200">
                         <p className="text-[11px] font-semibold text-slate-500 uppercase">Clinical Notes</p>

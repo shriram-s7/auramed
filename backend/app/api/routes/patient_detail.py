@@ -184,6 +184,7 @@ def _build_detail(db: Session, patient: PatientProfile) -> PatientDetailResponse
                 has_scans=bool(mod_scans),
                 last_scan_date=latest.scan_date if latest else None,
                 last_scan_id=latest.id if latest else None,
+                last_scan_status=latest.status.value if latest else None,
                 risk_level=latest.risk_level.value if latest and latest.risk_level else None,
                 next_followup_date=next_mod_followup,
             )

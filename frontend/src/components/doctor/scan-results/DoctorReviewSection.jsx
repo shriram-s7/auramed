@@ -1,11 +1,13 @@
+import { HOSTED_DEMO } from '../../../config/demoAccess'
+import { useServerDraftState } from '../../../hooks/useDraftState'
 import { useEffect, useState } from 'react'
 import { Check, History, Save } from 'lucide-react'
 import AuditLogModal from './AuditLogModal'
 
 function DoctorReviewSection({ result, onUpdateSuccess, sectionRef }) {
   const [fields, setFields] = useState([])
-  const [formValues, setFormValues] = useState({})
-  const [notes, setNotes] = useState('')
+  const [formValues, setFormValues, hydrateValues, commitValues] = useServerDraftState('reviewValues', {})
+  const [notes, setNotes, hydrateNotes, commitNotes] = useServerDraftState('reviewNotes', '')
   const [auditModalOpen, setAuditModalOpen] = useState(false)
   const [savingRow, setSavingRow] = useState(null)
   const [savedRowSuccess, setSavedRowSuccess] = useState(null)
@@ -22,8 +24,8 @@ function DoctorReviewSection({ result, onUpdateSuccess, sectionRef }) {
     reviewFields.forEach((f) => {
       initialValues[f.key] = f.doctor_value !== undefined ? f.doctor_value : f.ai_value
     })
-    setFormValues(initialValues)
-    setNotes(result.doctor_review_notes || '')
+    hydrateValues(initialValues)
+    hydrateNotes(result.doctor_review_notes || '')
   }, [result])
 
   const handleFieldChange = (key, value) => {
@@ -57,6 +59,7 @@ function DoctorReviewSection({ result, onUpdateSuccess, sectionRef }) {
     setErrorMsg('')
     try {
       await onUpdateSuccess(formValues, notes)
+      commitValues(formValues); commitNotes(notes)
       setSaveSuccessMsg('Doctor overrides and notes successfully updated & audited.')
       setTimeout(() => setSaveSuccessMsg(''), 3500)
     } catch (err) {
@@ -73,7 +76,7 @@ function DoctorReviewSection({ result, onUpdateSuccess, sectionRef }) {
     return String(val)
   }
 
-  return (
+  return (HOSTED_DEMO ? <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-slate-800">Saved demo findings are read-only. Clinical overrides and recalculation require the real backend.</div> : (
     <div ref={sectionRef} className="rounded-xl border border-border bg-surface p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/80 pb-4">
         <div className="flex items-center gap-2">
@@ -262,7 +265,7 @@ function DoctorReviewSection({ result, onUpdateSuccess, sectionRef }) {
         />
       )}
     </div>
-  )
+  ))
 }
 
 export default DoctorReviewSection

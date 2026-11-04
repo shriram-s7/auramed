@@ -1,3 +1,5 @@
+import useDataSync from '../../hooks/useDataSync'
+import { useDraftState } from '../../hooks/useDraftState'
 import React, { useState, useEffect, useMemo } from 'react'
 import {
   FileX2,
@@ -30,6 +32,7 @@ import {
 } from '../../services/adminService'
 
 export default function AdminDataRequests() {
+  useDataSync(() => loadRequests())
   // State
   const [loading, setLoading] = useState(true)
   const [requests, setRequests] = useState([])
@@ -45,14 +48,14 @@ export default function AdminDataRequests() {
   const [selectedRequest, setSelectedRequest] = useState(null)
 
   // Filters
-  const [statusFilter, setStatusFilter] = useState('all')
-  const [dateRange, setDateRange] = useState('all')
+  const [statusFilter, setStatusFilter] = useDraftState('statusFilter', 'all')
+  const [dateRange, setDateRange] = useDraftState('dateRange', 'all')
   const [requestTypeFilter, setRequestTypeFilter] = useState('all')
-  const [searchQuery, setSearchQuery] = useState('')
+  const [searchQuery, setSearchQuery] = useDraftState('searchQuery', '')
 
   // Pagination
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const [page, setPage] = useDraftState('page', 1)
+  const [pageSize, setPageSize] = useDraftState('pageSize', 10)
 
   // Modals
   const [showPolicyModal, setShowPolicyModal] = useState(false)

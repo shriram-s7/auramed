@@ -1,3 +1,4 @@
+import WorkflowBar from './WorkflowBar'
 import React, { createContext, useContext, useState } from 'react'
 import { Outlet } from 'react-router-dom'
 import AdminSidebar from '../admin/AdminSidebar'
@@ -11,10 +12,14 @@ export default function AdminLayout({ children }) {
     return <>{children}</>
   }
 
+  return <AdminLayoutShell>{children}</AdminLayoutShell>
+}
+
+function AdminLayoutShell({ children }) {
   const [sidebarOpen, setSidebarOpen] = useState(() => {
     try {
       const saved = localStorage.getItem('auramed_admin_sidebar_open')
-      return saved !== null ? saved === 'true' : true
+      return saved !== null ? saved === 'true' : window.innerWidth >= 1024
     } catch {
       return true
     }
@@ -53,6 +58,7 @@ export default function AdminLayout({ children }) {
             sidebarOpen={sidebarOpen}
           />
           <main className="flex-1 overflow-y-auto min-h-0 p-6">
+            <WorkflowBar />
             {children || <Outlet />}
           </main>
         </div>

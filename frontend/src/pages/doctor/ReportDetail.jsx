@@ -1,5 +1,9 @@
+import { HOSTED_DEMO } from '../../config/demoAccess'
+import { referralPath } from '../../utils/workflow'
+import { isReportFinalized } from '../../utils/workflow'
+import { useDraftState } from '../../hooks/useDraftState'
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   Calendar,
   CheckCircle2,
@@ -43,12 +47,13 @@ function ReportDetail() {
   const params = useParams()
   const reportId = params.reportId || params.id
   const navigate = useNavigate()
+  const location = useLocation()
 
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [report, setReport] = useState(null)
-  const [activeTab, setActiveTab] = useState('report_view')
+  const [activeTab, setActiveTab] = useDraftState('activeTab', 'report_view')
   const [addendumModalOpen, setAddendumModalOpen] = useState(false)
   const [addingAddendum, setAddingAddendum] = useState(false)
   const [shareModalOpen, setShareModalOpen] = useState(false)
@@ -140,9 +145,9 @@ function ReportDetail() {
     setSharing(true)
     try {
       await shareReportWithPatient(report.id, payload)
-      setReport((prev) => ({ ...prev, shared_with_patient: true }))
+      setReport((prev) => ({ ...prev, shared_with_patient: prev.shared_with_patient || payload.share_with_patient }))
       setShareModalOpen(false)
-      setToastMsg('Report shared with patient portal successfully!')
+      setToastMsg('Report shared with the selected portal recipients.')
       setTimeout(() => setToastMsg(''), 3500)
     } catch (err) {
       setToastMsg(err.response?.data?.detail || 'Failed to share report.')
@@ -160,24 +165,28 @@ function ReportDetail() {
       setAddendumModalOpen(false)
       setToastMsg('Addendum permanently attached to report!')
       setTimeout(() => setToastMsg(''), 3500)
+      return true
     } catch (err) {
       setToastMsg('Failed to add addendum.')
+      return false
     } finally {
       setAddingAddendum(false)
     }
   }
 
   const handleReferSpecialist = () => {
-    navigate(`/doctor/referrals?patientId=${report?.patient_id}&scanId=${report?.scan_id}`)
+    navigate(referralPath(report?.patient_id, report?.scan_id, location.pathname + location.search))
   }
 
   const handleSharePatient = () => {
     setShareModalOpen(true)
   }
 
+  const isSigned = isReportFinalized(report)
+  const canManage = report?.can_manage !== false
   const signedDate = report?.signed_at
     ? new Date(report.signed_at).toLocaleString()
-    : 'Recently signed'
+    : 'Not signed'
 
   const resolvedMainImageUrl =
     primaryImage ||
@@ -242,7 +251,7 @@ function ReportDetail() {
 
                 {/* Signed & Locked Badge */}
                 <span className="flex items-center gap-1 rounded-full bg-emerald-100 border border-emerald-300 px-3 py-0.5 text-xs font-bold text-emerald-800">
-                  <Lock size={12} /> Signed and Locked
+                  <Lock size={12} /> {isSigned ? 'Signed and Locked' : 'Draft · Review and sign'}
                 </span>
               </div>
 
@@ -257,6 +266,7 @@ function ReportDetail() {
                 </button>
                 <button
                   type="button"
+                  disabled={!isSigned || !canManage}
                   onClick={() => setShareModalOpen(true)}
                   className="flex h-10 items-center gap-2 rounded-lg border border-border bg-surface px-4 text-xs font-semibold text-primary transition hover:bg-slate-50"
                 >
@@ -264,6 +274,7 @@ function ReportDetail() {
                 </button>
                 <button
                   type="button"
+                  disabled={HOSTED_DEMO || !isSigned || !canManage}
                   onClick={() => setAddendumModalOpen(true)}
                   className="flex h-10 items-center gap-2 rounded-lg bg-accent px-4 text-xs font-bold text-white shadow transition hover:bg-accent/90"
                 >
@@ -272,6 +283,8 @@ function ReportDetail() {
               </div>
             </div>
 
+            {!isSigned && canManage && <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">This report is a draft. <Link className="font-semibold text-teal-700 underline" to={`/doctor/scan/${report.module}/report/${report.scan_id}`}>Continue reviewing and sign the report</Link></div>}
+            {!canManage && <p className="text-xs text-slate-600">This report was shared with you for review. Contact the reporting physician for changes or patient sharing.</p>}
             {/* Patient Summary Bar */}
             <div className="rounded-xl border border-border bg-surface p-5 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/70 pb-4">
@@ -309,19 +322,19 @@ function ReportDetail() {
                 <div>
                   <p className="text-[11px] font-semibold uppercase text-primary/50">Reporting Physician</p>
                   <p className="mt-0.5 font-semibold text-primary">
-                    {report.signed_by_doctor_name || report.content?.patient_info?.referring_physician || 'Dr. Mehta'}
+                    {report.signed_by_doctor_name || report.content?.patient_info?.referring_physician || 'Not specified'}
                   </p>
                 </div>
                 <div>
                   <p className="text-[11px] font-semibold uppercase text-primary/50">Registration Number</p>
                   <p className="mt-0.5 font-mono font-semibold text-primary">
-                    {report.signed_by_doctor_reg || 'TNMC123456'}
+                    {report.signed_by_doctor_reg || 'Not recorded'}
                   </p>
                 </div>
                 <div>
                   <p className="text-[11px] font-semibold uppercase text-primary/50">Hospital / Facility</p>
                   <p className="mt-0.5 font-semibold text-primary">
-                    {report.signed_by_doctor_hospital || 'AuraMed General Hospital'}
+                    {report.signed_by_doctor_hospital || 'Facility not recorded'}
                   </p>
                 </div>
               </div>
@@ -401,7 +414,7 @@ function ReportDetail() {
                         </p>
                       </div>
                       <span className="inline-flex items-center gap-1 rounded-md bg-teal-50 border border-teal-200 px-2.5 py-1 text-[11px] font-bold text-teal-700">
-                        DICOM Verified
+                        Scan image
                       </span>
                     </div>
 
@@ -471,10 +484,10 @@ function ReportDetail() {
                 <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-4 shadow-sm text-xs space-y-1.5">
                   <div className="flex items-center gap-1.5 font-bold text-emerald-900">
                     <Lock size={14} className="text-emerald-700" />
-                    <span>Report Status: Signed & Locked</span>
+                    <span>Report Status: {isSigned ? 'Signed and locked' : 'Draft — awaiting signature'}</span>
                   </div>
                   <p className="text-emerald-800/90 leading-relaxed text-[11px]">
-                    This report cannot be edited. Only addendums can be added.
+                    {isSigned ? 'This report is locked. Later notes can be added as addendums.' : 'This draft can be edited and signed from the examination workflow.'}
                   </p>
                 </div>
 
@@ -483,17 +496,17 @@ function ReportDetail() {
                   <div className="flex items-center justify-between border-b border-border pb-2">
                     <span className="font-bold uppercase text-[11px] text-primary/60">Digital Signature</span>
                     <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-600">
-                      <CheckCircle2 size={13} /> Verified
+                      <CheckCircle2 size={13} /> {isSigned ? 'Signed' : 'Not signed'}
                     </span>
                   </div>
                   <div className="space-y-1 text-primary/80">
                     <p className="font-bold text-primary text-sm">
-                      {report.signed_by_doctor_name || report.content?.patient_info?.referring_physician || 'Dr. Mehta'}
+                      {report.signed_by_doctor_name || report.content?.patient_info?.referring_physician || 'Not specified'}
                     </p>
                     <p>
-                      Reg: <span className="font-mono font-semibold">{report.signed_by_doctor_reg || 'TNMC123456'}</span> • {report.signed_by_doctor_specialty || 'Gynecologic Oncology'}
+                      Reg: <span className="font-mono font-semibold">{report.signed_by_doctor_reg || 'Not recorded'}</span> • {report.signed_by_doctor_specialty || 'Specialty not recorded'}
                     </p>
-                    <p>{report.signed_by_doctor_hospital || 'AuraMed General Hospital'}</p>
+                    <p>{report.signed_by_doctor_hospital || 'Facility not recorded'}</p>
                     <p className="text-primary/50 text-[11px] pt-1">Signed on: {signedDate}</p>
                   </div>
                 </div>
@@ -511,6 +524,7 @@ function ReportDetail() {
                     </button>
                     <button
                       type="button"
+                      disabled={!isSigned || !canManage}
                       onClick={handleSharePatient}
                       className="flex w-full items-center justify-center gap-2 rounded-lg border border-border bg-background py-1.5 text-xs font-semibold text-primary hover:bg-slate-100"
                     >
@@ -518,7 +532,8 @@ function ReportDetail() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setAddendumModalOpen(true)}
+                      disabled={HOSTED_DEMO || !isSigned || !canManage}
+                  onClick={() => setAddendumModalOpen(true)}
                       className="flex w-full items-center justify-center gap-2 rounded-lg border border-border bg-background py-1.5 text-xs font-semibold text-primary hover:bg-slate-100"
                     >
                       <FilePlus size={13} className="text-amber-600" /> Add Addendum
@@ -545,10 +560,9 @@ function ReportDetail() {
 
                   <div className="space-y-2.5">
                     {[
-                      { action: 'Report signed and locked', time: signedDate, by: report.signed_by_doctor_name || 'Dr. Mehta' },
-                      { action: 'Final physician review completed', time: report.content?.patient_info?.report_date || '2026-09-11', by: 'Dr. Mehta' },
-                      { action: 'Clinical report draft generated', time: report.content?.patient_info?.report_date || '2026-09-11', by: 'System AI' },
-                      { action: 'Multimodal scan analyzed', time: report.content?.patient_info?.date_of_scan || '2026-09-11', by: 'AuraMed Engine' },
+                      ...(isSigned ? [{ action: 'Report signed and locked', time: signedDate, by: report.signed_by_doctor_name || 'Signing clinician' }] : []),
+                      { action: 'Clinical report generated', time: report.content?.patient_info?.report_date || 'Date not recorded', by: 'AuraMed' },
+                      ...((report.content?.addendums || []).map(entry => ({ action: 'Addendum added', time: entry.added_at || entry.created_at || 'Date not recorded', by: entry.doctor_name || 'Clinician' }))),
                     ].map((evt, idx) => (
                       <div key={idx} className="border-l-2 border-accent/60 pl-2.5 py-0.5">
                         <p className="font-semibold text-primary">{evt.action}</p>

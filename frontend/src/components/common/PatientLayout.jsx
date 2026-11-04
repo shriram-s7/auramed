@@ -1,3 +1,4 @@
+import WorkflowBar from './WorkflowBar'
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import { Outlet } from 'react-router-dom'
 import PatientSidebar from '../patient/PatientSidebar'
@@ -12,10 +13,14 @@ export default function PatientLayout({ children }) {
     return <>{children}</>
   }
 
+  return <PatientLayoutShell>{children}</PatientLayoutShell>
+}
+
+function PatientLayoutShell({ children }) {
   const [sidebarOpen, setSidebarOpen] = useState(() => {
     try {
       const saved = localStorage.getItem('auramed_patient_sidebar_open')
-      return window.innerWidth >= 768 && (saved !== null ? saved === 'true' : true)
+      return saved !== null ? saved === 'true' : window.innerWidth >= 1024
     } catch {
       return true
     }
@@ -67,6 +72,7 @@ export default function PatientLayout({ children }) {
             sidebarOpen={sidebarOpen}
           />
           <main className="flex-1 overflow-y-auto min-h-0 p-6 md:p-8">
+            <WorkflowBar />
             {children || <Outlet />}
           </main>
         </div>

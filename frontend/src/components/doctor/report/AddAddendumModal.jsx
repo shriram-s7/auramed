@@ -1,17 +1,18 @@
+import { useDraftState } from '../../../hooks/useDraftState'
 import { useState } from 'react'
 import { AlertCircle, FilePlus, X } from 'lucide-react'
 
 function AddAddendumModal({ onClose, onConfirm, adding = false }) {
-  const [note, setNote] = useState('')
+  const [note, setNote] = useDraftState('addendumNote', '')
   const [error, setError] = useState('')
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
     if (!note.trim()) {
       setError('Please provide addendum observations or notes.')
       return
     }
-    onConfirm(note)
+    if (await onConfirm(note)) setNote('')
   }
 
   return (

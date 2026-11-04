@@ -210,7 +210,7 @@ function ReportPreview({
         <ul className="mt-2 space-y-1 text-xs text-primary/70">
           {imaging_findings.findings_bullets?.map((bullet, idx) => {
             const formattedBullet = typeof bullet === 'string'
-              ? bullet.replace(/^Finding noted\b/i, 'Borderline density irregularity')
+              ? bullet
               : bullet
             return (
               <li key={idx} className="flex items-start gap-1.5">

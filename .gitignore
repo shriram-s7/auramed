@@ -19,6 +19,9 @@ frontend/dist/
 # Secrets (use the .env.example files)
 .env
 **/.env
+deploy/.env.cloud
+deploy/backups/
+deploy/.demo-build/
 
 # Local databases and runtime data
 *.db
@@ -31,4 +34,44 @@ backend/uploads/*
 *.lnk
 Patient ID*.txt
 fix_demo.py
-tmp/
+
+# Publication hygiene: local secrets, training data, generated artifacts
+.env*
+!.env.example
+!**/.env.example
+*.pem
+*.key
+*.p12
+*.sqlite
+*.sqlite3
+*.log
+*.tmp
+*.bak
+*.zip
+*.tar
+*.tar.gz
+.venv*/
+.pytest_cache/
+pytest-cache-files-*/
+workflow_uploads_*/
+.vercel/
+.vscode/
+.agents/
+.codex/
+.aws/
+coverage/
+htmlcov/
+.coverage
+playwright-report/
+test-results/
+**/datasets/
+**/dataset/
+training/data/
+training/runs/
+training/checkpoints/
+training/logs/
+demo_data/
+presentation/
+deploy/.release-build/
+
+*.download

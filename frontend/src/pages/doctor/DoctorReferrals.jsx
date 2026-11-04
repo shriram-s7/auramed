@@ -1,3 +1,4 @@
+import { useDraftState } from '../../hooks/useDraftState'
 import React, { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -21,8 +22,8 @@ export default function DoctorReferrals() {
   const navigate = useNavigate()
   const [loading, setLoading] = useState(true)
   const [referrals, setReferrals] = useState([])
-  const [searchQuery, setSearchQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all')
+  const [searchQuery, setSearchQuery] = useDraftState('searchQuery', '')
+  const [statusFilter, setStatusFilter] = useDraftState('statusFilter', 'all')
 
   useEffect(() => {
     fetchDoctorReferrals()

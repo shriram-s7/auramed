@@ -1,3 +1,7 @@
+import {Disclosure} from '../../components/common/CareUI'
+import api from '../../services/api'
+import useDataSync from '../../hooks/useDataSync'
+import { useDraftState } from '../../hooks/useDraftState'
 import React, { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -38,11 +42,14 @@ import {
 } from '../../services/adminService'
 
 export default function AdminDashboard() {
+  useDataSync(() => loadDashboard())
   const navigate = useNavigate()
 
   // State
   const [loading, setLoading] = useState(true)
   const [stats, setStats] = useState(null)
+  const [loadError, setLoadError] = useState('')
+  const [systemNotifications, setSystemNotifications] = useState([])
   const [systemStatus, setSystemStatus] = useState(null)
   const [recentActivity, setRecentActivity] = useState([])
   const [pendingCounts, setPendingCounts] = useState({
@@ -53,7 +60,7 @@ export default function AdminDashboard() {
   })
 
   // Date range for chart: 'last_6_months' | 'last_3_months' | 'last_year'
-  const [chartRange, setChartRange] = useState('last_6_months')
+  const [chartRange, setChartRange] = useDraftState('chartRange', 'last_6_months')
   const [refreshingStatus, setRefreshingStatus] = useState(false)
 
   // Notification modal for pending actions
@@ -63,19 +70,23 @@ export default function AdminDashboard() {
   const loadDashboard = async () => {
     try {
       setLoading(true)
-      const [statsRes, sysRes, actRes, pendRes] = await Promise.all([
+      setLoadError('')
+      const [statsRes, sysRes, actRes, pendRes, notificationsRes] = await Promise.all([
         fetchAdminStats(),
         fetchSystemStatus(),
         fetchAdminAuditLogs({ limit: 10 }),
-        fetchPendingCounts()
+        fetchPendingCounts(),
+        api.get('/notifications').catch(() => ({ data: [] }))
       ])
 
-      setStats(statsRes.data)
+      setStats({ ...statsRes.data.stats, screenings_over_time: statsRes.data.screenings_over_time })
+      setSystemNotifications(Array.isArray(notificationsRes.data) ? notificationsRes.data : notificationsRes.data?.items || [])
       setSystemStatus(sysRes.data)
       setRecentActivity(actRes.data?.items || [])
       setPendingCounts(pendRes.data || {})
     } catch (err) {
       console.error('Failed to load admin dashboard data:', err)
+      setLoadError('Could not load dashboard data. Please try again.')
     } finally {
       setLoading(false)
     }
@@ -99,7 +110,7 @@ export default function AdminDashboard() {
       }
     }, 30000)
 
-    return () => clearInterval(timer)
+  return () => clearInterval(timer)
   }, [])
 
   // Action badge color mapping
@@ -128,14 +139,7 @@ export default function AdminDashboard() {
   }
 
   // Chart dataset based on selected dropdown
-  const chartData = stats?.screenings_over_time?.[chartRange] || [
-    { month: 'Apr', breast: 120, cervical: 85, pcos: 94 },
-    { month: 'May', breast: 145, cervical: 98, pcos: 110 },
-    { month: 'Jun', breast: 160, cervical: 115, pcos: 125 },
-    { month: 'Jul', breast: 190, cervical: 130, pcos: 140 },
-    { month: 'Aug', breast: 210, cervical: 142, pcos: 158 },
-    { month: 'Sep', breast: 240, cervical: 165, pcos: 175 }
-  ]
+  const chartData = stats?.screenings_over_time?.[chartRange] || []
 
   // Formatted current date top right
   const currentDateFormatted = new Date().toLocaleDateString('en-US', {
@@ -151,9 +155,9 @@ export default function AdminDashboard() {
         {/* TOP HEADER */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Admin Dashboard</h1>
+            <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Administration</h1>
             <p className="text-xs text-slate-500 mt-0.5">
-              Overview of platform activity, users, and system status
+              Review requests, manage access and monitor care activity.
             </p>
           </div>
 
@@ -164,6 +168,7 @@ export default function AdminDashboard() {
           </div>
         </div>
 
+        {loadError && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm">{loadError} <button onClick={loadDashboard} className="font-semibold underline">Retry</button></div>}
         {/* FOUR STAT CARDS (Total Patients, Registered Doctors, Reports Generated, Pending Requests) */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* Card 1: Total Patients */}
@@ -171,13 +176,9 @@ export default function AdminDashboard() {
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Patients</p>
               <p className="text-2xl font-black text-slate-900 mt-1">
-                {stats?.total_patients?.value?.toLocaleString() || '1,424'}
+                {stats?.total_patients?.value?.toLocaleString() ?? '—'}
               </p>
-              <div className="flex items-center space-x-1 text-emerald-600 text-xs font-bold mt-1">
-                <ArrowUpRight className="w-3.5 h-3.5" />
-                <span>+{stats?.total_patients?.change || 12.5}%</span>
-                <span className="text-slate-400 font-normal">vs last month</span>
-              </div>
+              <p className="mt-1 text-xs text-slate-400">Current database records</p>
             </div>
             <div className="w-12 h-12 rounded-xl bg-teal-50 border border-teal-100 flex items-center justify-center text-teal-600">
               <Users className="w-6 h-6" />
@@ -189,13 +190,9 @@ export default function AdminDashboard() {
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Registered Doctors</p>
               <p className="text-2xl font-black text-slate-900 mt-1">
-                {stats?.registered_doctors?.value || '48'}
+                {stats?.registered_doctors?.value ?? '—'}
               </p>
-              <div className="flex items-center space-x-1 text-emerald-600 text-xs font-bold mt-1">
-                <ArrowUpRight className="w-3.5 h-3.5" />
-                <span>+{stats?.registered_doctors?.change || 8.3}%</span>
-                <span className="text-slate-400 font-normal">vs last month</span>
-              </div>
+              <p className="mt-1 text-xs text-slate-400">Current database records</p>
             </div>
             <div className="w-12 h-12 rounded-xl bg-purple-50 border border-purple-100 flex items-center justify-center text-purple-600">
               <Stethoscope className="w-6 h-6" />
@@ -207,13 +204,9 @@ export default function AdminDashboard() {
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Reports Generated</p>
               <p className="text-2xl font-black text-slate-900 mt-1">
-                {stats?.reports_generated?.value?.toLocaleString() || '3,892'}
+                {stats?.reports_generated?.value?.toLocaleString() ?? '—'}
               </p>
-              <div className="flex items-center space-x-1 text-emerald-600 text-xs font-bold mt-1">
-                <ArrowUpRight className="w-3.5 h-3.5" />
-                <span>+{stats?.reports_generated?.change || 15.2}%</span>
-                <span className="text-slate-400 font-normal">vs last month</span>
-              </div>
+              <p className="mt-1 text-xs text-slate-400">Current database records</p>
             </div>
             <div className="w-12 h-12 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600">
               <FileText className="w-6 h-6" />
@@ -225,13 +218,9 @@ export default function AdminDashboard() {
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-rose-600">Pending Requests</p>
               <p className="text-2xl font-black text-rose-600 mt-1">
-                {stats?.pending_requests?.value ?? 4}
+                {stats?.pending_requests?.value ?? '—'}
               </p>
-              <div className="flex items-center space-x-1 text-rose-500 text-xs font-bold mt-1">
-                <ArrowDownRight className="w-3.5 h-3.5" />
-                <span>{stats?.pending_requests?.change || -20.0}%</span>
-                <span className="text-slate-400 font-normal">backlog reduction</span>
-              </div>
+              <p className="mt-1 text-xs text-slate-400">Current database records</p>
             </div>
             <div className="w-12 h-12 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600">
               <Clock className="w-6 h-6" />
@@ -239,6 +228,7 @@ export default function AdminDashboard() {
           </div>
         </div>
 
+<Disclosure title="Screening activity and system health" description="Trends, service status and operational details.">
         {/* TWO COLUMN MIDDLE SECTION: Screenings Chart (Left) + System Status (Right) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* LEFT - Screenings Over Time chart (lg:col-span-8) */}
@@ -346,7 +336,7 @@ export default function AdminDashboard() {
                   <span className={`w-1.5 h-1.5 rounded-full mr-1.5 ${
                     systemStatus?.overall === 'operational' ? 'bg-emerald-500' : 'bg-amber-500'
                   }`} />
-                  {systemStatus?.badge || 'All Systems Operational'}
+                  {systemStatus?.badge || 'Status unavailable'}
                 </span>
                 {refreshingStatus && <RefreshCw className="w-3 h-3 text-slate-400 animate-spin" />}
               </div>
@@ -354,14 +344,7 @@ export default function AdminDashboard() {
 
             {/* Status rows with colored dot indicators */}
             <div className="divide-y divide-slate-100 text-xs">
-              {(systemStatus?.services || [
-                { name: 'Application Server', status: 'Healthy', latency: '18ms' },
-                { name: 'AI Inference Engine', status: 'Healthy', latency: '240ms' },
-                { name: 'Database', status: 'Healthy', latency: '4ms' },
-                { name: 'File Storage', status: 'Healthy', latency: '35ms' },
-                { name: 'Email Service', status: 'Healthy', latency: '62ms' },
-                { name: 'Backup Service', status: 'Healthy', latency: 'Daily OK' }
-              ]).map((srv, idx) => (
+              {(systemStatus?.services || []).map((srv, idx) => (
                 <div key={idx} className="py-2.5 flex items-center justify-between">
                   <div className="flex items-center space-x-2.5">
                     <span className={`w-2 h-2 rounded-full ${
@@ -391,12 +374,13 @@ export default function AdminDashboard() {
             </div>
 
             <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-              <span>Overall Uptime: 99.98%</span>
-              <span className="text-teal-600 font-semibold">Live Monitoring</span>
+              <span>Uptime history is not measured</span>
+              <span className="text-teal-600 font-semibold">Current checks</span>
             </div>
           </div>
         </div>
 
+</Disclosure>
         {/* BOTTOM TWO COLUMNS: Recent Activity Table (Left) + Pending Actions Panel (Right) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* LEFT - Recent Activity table (lg:col-span-8) */}
@@ -593,35 +577,8 @@ export default function AdminDashboard() {
             </div>
 
             <div className="space-y-2.5 max-h-80 overflow-y-auto text-xs">
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <div className="flex justify-between font-bold text-slate-800">
-                  <span>Daily Database Replication</span>
-                  <span className="text-[10px] text-slate-400 font-normal">2h ago</span>
-                </div>
-                <p className="text-slate-600 text-[11px] mt-1">
-                  Automated encrypted snapshot replica created and verified in primary cold vault.
-                </p>
-              </div>
-
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <div className="flex justify-between font-bold text-slate-800">
-                  <span>HIPAA Audit Benchmark</span>
-                  <span className="text-[10px] text-slate-400 font-normal">4h ago</span>
-                </div>
-                <p className="text-slate-600 text-[11px] mt-1">
-                  Zero unauthenticated resource access events detected in 24-hour audit scan.
-                </p>
-              </div>
-
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                <div className="flex justify-between font-bold text-slate-800">
-                  <span>AI Inference Worker Scale</span>
-                  <span className="text-[10px] text-slate-400 font-normal">6h ago</span>
-                </div>
-                <p className="text-slate-600 text-[11px] mt-1">
-                  GPU cluster auto-scaled from 2 to 4 workers during morning screening rush.
-                </p>
-              </div>
+              {systemNotifications.length === 0 && <p className="text-slate-500">No notifications for this administrator.</p>}
+              {systemNotifications.map(notification => <div key={notification.id} className="rounded-xl border border-slate-200 bg-slate-50 p-3"><p className="font-bold">{notification.title}</p><p className="mt-1 text-slate-600">{notification.message}</p></div>)}
             </div>
 
             <div className="flex justify-end pt-2 border-t border-slate-100">

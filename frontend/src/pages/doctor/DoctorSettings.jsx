@@ -1,3 +1,4 @@
+import { useDraftState, useServerDraftState } from '../../hooks/useDraftState'
 import React, { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -49,13 +50,13 @@ import {
 
 export default function DoctorSettings() {
   const navigate = useNavigate()
-  const [activeTab, setActiveTab] = useState('profile') // profile | notifications | clinical | security | privacy
+  const [activeTab, setActiveTab] = useDraftState('activeTab', 'profile') // profile | notifications | clinical | security | privacy
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState(null) // { type: 'success' | 'error', message: '' }
 
   // Settings Data
-  const [profile, setProfile] = useState({
+  const [profile, setProfile, hydrateProfile, commitProfile] = useServerDraftState('profile', {
     full_name: '',
     registration_number: '',
     specialty: 'Radiology',
@@ -71,7 +72,7 @@ export default function DoctorSettings() {
     account_status: 'Verified',
     verified_on: '',
   })
-  const [notifications, setNotifications] = useState({
+  const [notifications, setNotifications, hydrateNotifications, commitNotifications] = useServerDraftState('notifications', {
     email: {
       new_patient_assigned: true,
       scan_analysis_completed: true,
@@ -101,7 +102,7 @@ export default function DoctorSettings() {
       quiet_hours_end: '07:00',
     },
   })
-  const [clinicalPrefs, setClinicalPrefs] = useState({
+  const [clinicalPrefs, setClinicalPrefs, hydrateClinicalPrefs, commitClinicalPrefs] = useServerDraftState('clinicalPrefs', {
     default_scan_settings: {
       image_quality_threshold: 'Adequate',
       followup_intervals: {
@@ -130,7 +131,7 @@ export default function DoctorSettings() {
     active_sessions: [],
     login_history: [],
   })
-  const [privacyData, setPrivacyData] = useState({
+  const [privacyData, setPrivacyData, hydratePrivacyData, commitPrivacyData] = useServerDraftState('privacyData', {
     allow_anonymized_data: true,
     receive_product_updates: true,
     is_deactivated: false,
@@ -168,12 +169,12 @@ export default function DoctorSettings() {
     try {
       const res = await fetchDoctorSettings()
       if (res.data) {
-        setProfile(res.data.profile || {})
+        hydrateProfile(res.data.profile || {})
         setAccountInfo(res.data.account_info || {})
-        if (res.data.notifications) setNotifications(res.data.notifications)
-        if (res.data.clinical_preferences) setClinicalPrefs(res.data.clinical_preferences)
+        if (res.data.notifications) hydrateNotifications(res.data.notifications)
+        if (res.data.clinical_preferences) hydrateClinicalPrefs(res.data.clinical_preferences)
         if (res.data.security) setSecurityData(res.data.security)
-        if (res.data.privacy_data) setPrivacyData(res.data.privacy_data)
+        if (res.data.privacy_data) hydratePrivacyData(res.data.privacy_data)
       }
     } catch (err) {
       console.error('Failed to load doctor settings:', err)
@@ -205,6 +206,7 @@ export default function DoctorSettings() {
     setSaving(true)
     try {
       await updateDoctorSettings({ profile })
+      commitProfile(profile)
       showToast('success', 'Profile and account details saved successfully.')
     } catch (err) {
       console.error('Error saving profile:', err)
@@ -219,6 +221,7 @@ export default function DoctorSettings() {
     setSaving(true)
     try {
       await updateDoctorSettings({ notifications })
+      commitNotifications(notifications)
       showToast('success', 'Notification preferences saved successfully.')
     } catch (err) {
       console.error('Error saving notifications:', err)
@@ -233,6 +236,7 @@ export default function DoctorSettings() {
     setSaving(true)
     try {
       await updateDoctorSettings({ clinical_preferences: clinicalPrefs })
+      commitClinicalPrefs(clinicalPrefs)
       showToast('success', 'Clinical preferences saved successfully.')
     } catch (err) {
       console.error('Error saving clinical preferences:', err)
@@ -247,7 +251,7 @@ export default function DoctorSettings() {
     setSaving(true)
     try {
       await updateDoctorSettings({ privacy_data: updatedPrivacy })
-      setPrivacyData(updatedPrivacy)
+      commitPrivacyData(updatedPrivacy)
       showToast('success', 'Privacy preferences updated.')
     } catch (err) {
       console.error('Error saving privacy preferences:', err)

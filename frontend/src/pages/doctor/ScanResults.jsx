@@ -1,5 +1,10 @@
+import { HOSTED_DEMO } from '../../config/demoAccess'
+import { CareHeader, CareAction, CareNotice, Disclosure } from '../../components/common/CareUI'
+import ReportStepper from '../../components/doctor/report/ReportStepper'
+import { moduleFromPath, isReportFinalized } from '../../utils/workflow'
+import { useDraftState } from '../../hooks/useDraftState'
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useLocation } from 'react-router-dom'
 import {
   ArrowLeft,
   ChevronRight,
@@ -45,7 +50,8 @@ const TABS = [
 
 function ScanResults() {
   const params = useParams()
-  const module = params.module || 'breast'
+  const location = useLocation()
+  const module = params.module || moduleFromPath(location.pathname)
   const scanId = params.scanId || params.id
   const navigate = useNavigate()
 
@@ -53,7 +59,7 @@ function ScanResults() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [result, setResult] = useState(null)
-  const [activeTab, setActiveTab] = useState('ai-analysis')
+  const [activeTab, setActiveTab] = useDraftState('activeTab', 'ai-analysis')
 
   const sec1Ref = useRef(null)
   const sec2Ref = useRef(null)
@@ -150,211 +156,17 @@ function ScanResults() {
       })
     : 'Just now'
 
-  return (
-    <DoctorLayout>
-      <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6 pb-16">
-        {loading ? (
-          <ScanResultsSkeleton />
-        ) : error ? (
-          <div className="rounded-xl border border-danger/30 bg-danger/10 p-8 text-center">
-            <p className="text-base font-bold text-danger">Error Loading Analysis Results</p>
-            <p className="mt-1 text-xs text-primary/70">{error}</p>
-            <button
-              type="button"
-              onClick={() => navigate('/doctor/scan/' + module)}
-              className="mt-4 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white"
-            >
-              Return to Workbench
-            </button>
-          </div>
-        ) : result ? (
-          <>
-            {/* TOP SECTION: Breadcrumb & Workbench Button */}
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-primary/60">
-                <Link to="/doctor/patients" className="hover:text-primary transition">
-                  Patients
-                </Link>
-                <ChevronRight size={13} className="text-primary/30" />
-                <Link
-                  to={'/doctor/patients/' + (patient?.id || '')}
-                  className="font-medium hover:text-primary transition"
-                >
-                  {patient?.full_name || 'Patient'}
-                </Link>
-                <ChevronRight size={13} className="text-primary/30" />
-                <Link to={'/doctor/scan/' + module} className="hover:text-primary transition">
-                  {moduleLabel}
-                </Link>
-                <ChevronRight size={13} className="text-primary/30" />
-                <span className="font-bold text-primary">Analysis Results</span>
-              </nav>
-
-              <button
-                type="button"
-                onClick={() => navigate('/doctor/scan/' + module)}
-                className="flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3.5 py-1.5 text-xs font-semibold text-primary transition hover:bg-slate-50 shadow-sm"
-              >
-                <ArrowLeft size={13} /> Back to Workbench
-              </button>
-            </div>
-
-            {/* PATIENT SUMMARY BAR */}
-            <div className="rounded-xl border border-border bg-surface p-5 shadow-sm">
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/70 pb-4">
-                <div className="flex items-center gap-3.5">
-                  <InitialsAvatar name={patient?.full_name || 'P'} size="lg" />
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h1 className="text-xl font-extrabold text-primary">
-                        {patient?.full_name}
-                      </h1>
-                      <span className="font-mono text-xs text-primary/50">
-                        ({patient?.patient_code})
-                      </span>
-                      {patient?.age && (
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-primary/70">
-                          {patient.age} yrs • {patient.gender || 'F'}
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-0.5 text-xs font-medium text-accent">
-                      AuraMed Multimodal Clinical Decision Support
-                    </p>
-                  </div>
-                </div>
-
-                {/* Risk badge (large, color coded) */}
-                <div>
-                  <RiskBadgeLarge level={result.risk_level} size="md" />
-                </div>
-              </div>
-
-              {/* Patient metadata fields grid */}
-              <div className="mt-4 grid grid-cols-2 gap-4 text-xs sm:grid-cols-5">
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-primary/50">
-                    Last Scan Date
-                  </p>
-                  <p className="mt-1 font-semibold text-primary">{formattedScanDate}</p>
-                </div>
-
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-primary/50">
-                    Scan Type
-                  </p>
-                  <p className="mt-1 font-semibold text-primary">{result.scan_type_label}</p>
-                </div>
-
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-primary/50">
-                    Clinical Indication
-                  </p>
-                  <p className="mt-1 font-semibold text-primary truncate" title={result.clinical_indication}>
-                    {result.clinical_indication}
-                  </p>
-                </div>
-
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-primary/50">
-                    Referring Physician
-                  </p>
-                  <p className="mt-1 font-semibold text-primary">{result.referring_physician}</p>
-                </div>
-
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-primary/50">
-                    Analysis Date & Time
-                  </p>
-                  <p className="mt-1 font-semibold text-primary">{formattedAnalysisTime}</p>
-                </div>
-              </div>
-            </div>
-
-            {/* TAB NAVIGATION */}
-            <div className="border-b border-border">
-              <nav className="flex space-x-2 overflow-x-auto pb-1" aria-label="Tabs">
-                {tabs.map((tab) => {
-                  const isActive = activeTab === tab.id
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => handleTabClick(tab.id)}
-                      className={`whitespace-nowrap rounded-lg px-3.5 py-2 text-xs font-bold transition ${
-                        isActive
-                          ? 'bg-primary text-white shadow-sm'
-                          : 'text-primary/70 hover:bg-slate-100 hover:text-primary'
-                      }`}
-                    >
-                      {tab.label}
-                    </button>
-                  )
-                })}
-              </nav>
-            </div>
-
-            {/* MAIN CONTENT */}
-            {module === 'pcos' ? (
-              <div className="space-y-6">
-                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-                  {/* LEFT COLUMN - Section 1: Image Analysis */}
-                  <ImageAnalysisSection result={result} sectionRef={sec1Ref} />
-
-                  {/* RIGHT COLUMN - Section 2: Clinical Analysis */}
-                  <ClinicalAnalysisSection result={result} sectionRef={sec2Ref} />
-                </div>
-
-                {/* DEDICATED ROTTERDAM CRITERIA ASSESSMENT SECTION (Between Clinical Analysis and Fusion) */}
-                <RotterdamCriteriaSection result={result} sectionRef={rotterdamRef} />
-
-                {/* Section 3: Fusion and Final Result */}
-                <FusionFinalResultSection result={result} sectionRef={sec3Ref} />
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-                {/* LEFT COLUMN - Section 1: Image Analysis */}
-                <ImageAnalysisSection result={result} sectionRef={sec1Ref} />
-
-                {/* CENTER COLUMN - Section 2: Clinical Analysis */}
-                <ClinicalAnalysisSection result={result} sectionRef={sec2Ref} />
-
-                {/* RIGHT COLUMN - Section 3: Fusion and Final Result */}
-                <FusionFinalResultSection result={result} sectionRef={sec3Ref} />
-              </div>
-            )}
-
-            {/* BELOW MAIN COLUMNS */}
-            <div className="space-y-6 pt-2">
-              {/* DEDICATED AI VISUAL INTELLIGENCE SECTION (Grad-CAM Neural Activation Map Showcase) */}
-              <AiVisualIntelligenceSection
-                module={module}
-                result={result}
-                scanId={scanId}
-                sectionRef={aiVisualRef}
-              />
-
-              {/* Section 4: Reference Images from Dataset */}
-              <ReferenceImagesSection result={result} sectionRef={sec4Ref} />
-
-              {/* Section 5: Doctor Review and Modify */}
-              <DoctorReviewSection
-                result={result}
-                onUpdateSuccess={handleUpdateDoctorReview}
-                sectionRef={sec5Ref}
-              />
-
-              {/* Section 6: Next Steps */}
-              <NextStepsSection
-                result={result}
-                onToggleUrgent={handleToggleUrgent}
-              />
-            </div>
-          </>
-        ) : null}
-      </div>
-    </DoctorLayout>
-  )
+  return <DoctorLayout><div className="care-page care-page-narrow">
+    <CareHeader eyebrow="Review results" title={patient?.full_name || 'Examination results'} description={`${moduleLabel} · Review the findings before preparing the report.`}/>
+    <ReportStepper currentStep={2} module={module} scanId={scanId} patientId={patient?.id}/>
+    {loading ? <ScanResultsSkeleton/> : error ? <CareNotice tone="error">{error}</CareNotice> : result && <>
+      <FusionFinalResultSection result={result} sectionRef={sec3Ref}/>
+      <Disclosure open={HOSTED_DEMO} title="Image and clinical findings" description="Review the evidence behind the assessment."><div className="grid gap-5 md:grid-cols-2"><ImageAnalysisSection result={result} sectionRef={sec1Ref}/><ClinicalAnalysisSection result={result} sectionRef={sec2Ref}/></div>{module==='pcos'&&<RotterdamCriteriaSection result={result} sectionRef={rotterdamRef}/>}</Disclosure>
+      <Disclosure open={HOSTED_DEMO} title="Image explanation and reference examples"><AiVisualIntelligenceSection module={module} result={result} scanId={scanId} sectionRef={aiVisualRef}/><ReferenceImagesSection result={result} sectionRef={sec4Ref}/></Disclosure>
+      <DoctorReviewSection result={result} onUpdateSuccess={handleUpdateDoctorReview} sectionRef={sec5Ref}/>
+      {!HOSTED_DEMO && <Disclosure title="Other clinical actions" description="Urgency, referrals and follow-up tools."><NextStepsSection result={result} onToggleUrgent={handleToggleUrgent}/></Disclosure>}
+      <div className="care-sticky"><p>{HOSTED_DEMO ? "Previously generated model output. Review the saved sample report next." : "Next, review and edit the report before signing."}</p><CareAction onClick={()=>navigate(`/doctor/scan/${module}/report/${scanId}`)}>Review report</CareAction></div>
+    </>}
+  </div></DoctorLayout>
 }
-
 export default ScanResults

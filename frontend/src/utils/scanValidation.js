@@ -1,4 +1,4 @@
-import { SCAN_MODULES } from '../config/scanModules'
+import { SCAN_MODULES } from '../config/scanModules.js'
 
 export function isFieldVisible(field, values) {
   if (!field.showIf) return true

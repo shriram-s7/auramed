@@ -1,5 +1,11 @@
+import { HOSTED_DEMO } from '../../config/demoAccess'
+import { referralPath } from '../../utils/workflow'
+import { CareHeader, CareAction, Disclosure } from '../../components/common/CareUI'
+import { fetchCurrentUser } from '../../services/authService'
+import { useDraftState } from '../../hooks/useDraftState'
+import { moduleFromPath, isReportFinalized } from '../../utils/workflow'
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams, useLocation } from 'react-router-dom'
 import { Lock, ShieldCheck } from 'lucide-react'
 import DoctorLayout from '../../components/doctor/DoctorLayout'
 import ReportStepper from '../../components/doctor/report/ReportStepper'
@@ -21,15 +27,18 @@ import { triggerPdfDownload } from '../../utils/downloadPdf'
 
 function ScanReport() {
   const params = useParams()
-  const module = params.module || 'breast'
+  const location = useLocation()
+  const module = params.module || moduleFromPath(location.pathname)
   const scanId = params.scanId || params.id
   const navigate = useNavigate()
 
 
+  const [signer, setSigner] = useState(null)
+  useEffect(()=>{ fetchCurrentUser().then(res=>setSigner(res.data.profile)).catch(()=>{}) },[])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [report, setReport] = useState(null)
-  const [content, setContent] = useState(null)
+  const [content, setContent] = useDraftState('reportContent', null, `/doctor/scan/${module}/report/${scanId}`)
   const [activeSection, setActiveSection] = useState('patient_info')
 
   const [signModalOpen, setSignModalOpen] = useState(false)
@@ -73,7 +82,7 @@ function ScanReport() {
           }
         }
         setReport(repData)
-        setContent(repData.content)
+        setContent(previous => HOSTED_DEMO || isReportFinalized(repData) ? repData.content : previous || repData.content)
       })
       .catch((err) => {
         setError(err.response?.data?.detail || 'Failed to initialize or fetch report.')
@@ -126,6 +135,7 @@ function ScanReport() {
     if (!report?.id) return
     setDownloadingPdf(true)
     try {
+      if (!isReportFinalized(report)) await saveReportDraft(report.id, content)
       const response = await generateReportPdf(report.id)
       const patientName = (report.patient_name || 'Patient').replace(/\s+/g, '_')
       const mod = module.toUpperCase()
@@ -146,14 +156,15 @@ function ScanReport() {
     setSigning(true)
     try {
       // Only save draft if report is not already signed
-      if (report.status !== 'signed' && report.status !== 'addendum') {
+      if (!isReportFinalized(report)) {
         await saveReportDraft(report.id, content)
       }
       const signedRes = await signReport(report.id)
       setSignModalOpen(false)
       const reportId = signedRes.data?.id || signedRes.data?.report_id || signedRes.data?.report?.id || report.id
       if (reportId && reportId !== 'undefined') {
-        navigate(`/doctor/reports/${reportId}`)
+        setReport(signedRes.data.report || { ...report, status: 'signed', signed_at: new Date().toISOString() })
+        navigate(`/doctor/scan/${module}/share/${scanId}`)
       } else {
         console.error('Report ID is undefined, cannot navigate')
         setToastMessage('Report was signed, but report ID could not be determined.')
@@ -165,7 +176,7 @@ function ScanReport() {
     }
   }
 
-  const isSigned = report?.status === 'signed' || report?.status === 'addendum'
+  const isSigned = isReportFinalized(report)
 
   const handleSharePatient = () => {
     if (!isSigned) {
@@ -177,14 +188,15 @@ function ScanReport() {
   }
 
   const handleReferSpecialist = () => {
-    navigate(`/doctor/referrals?patientId=${report?.patient_id}&scanId=${scanId}`)
+    navigate(referralPath(report?.patient_id, report?.scan_id || scanId, location.pathname + location.search))
   }
 
   return (
     <DoctorLayout>
-      <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6 pb-20">
-        {/* Stepper at top */}
-        <ReportStepper currentStep={3} isSigned={isSigned} />
+      <div className="care-page care-page-narrow">
+        <CareHeader eyebrow="Review & sign" title="Make the report ready to share" description={HOSTED_DEMO ? "Saved sample report. Demo signing and sharing are simulated in this tab; the PDF stays a labeled sample." : "Review the full report. Open Edit report to make changes before signing."}/>
+        <ReportStepper currentStep={3} isSigned={isSigned} module={module} scanId={scanId} patientId={report?.patient_id} />
+        <p className="text-xs text-slate-500">{HOSTED_DEMO ? 'Read-only sample. Signing and portal sharing reset on refresh.' : 'Unfinished edits are kept when you navigate back. Save Draft syncs them to the server; signing locks the report.'}</p>
 
         {/* Patient Context Card */}
         <ReportPatientContextCard report={report} />
@@ -211,97 +223,14 @@ function ScanReport() {
           </div>
         ) : content ? (
           <>
-            {/* Three Column Layout */}
-            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
-              {/* Left Column: Sections Navigator (col-span-3) */}
-              <div className="lg:col-span-3 sticky top-4">
-                <ReportSectionsNav
-                  activeSection={activeSection}
-                  onSelectSection={handleSelectSection}
-                  options={content.options || {}}
-                  onOptionsChange={handleOptionsChange}
-                  template={content.template || 'Standard Clinical Report'}
-                  onTemplateChange={handleTemplateChange}
-                  isPcos={module === 'pcos' || report?.module === 'pcos'}
-                  module={module}
-                />
+            {!HOSTED_DEMO && !isSigned && <Disclosure title={isSigned ? 'Report layout and options' : 'Edit report'} description="Choose a section to edit. Changes appear in the preview below.">
+              <div className="grid gap-6 md:grid-cols-[240px_1fr]">
+                <ReportSectionsNav activeSection={activeSection} onSelectSection={setActiveSection} options={content.options||{}} onOptionsChange={handleOptionsChange} template={content.template||'Standard Clinical Report'} onTemplateChange={handleTemplateChange} isPcos={module==='pcos'} module={module}/>
+                <ReportEditSectionPanel hideActions activeSection={activeSection} content={content} isSigned={isSigned} onContentChange={handleContentChange}/>
               </div>
-
-              {/* Center Column: Live Report Preview (col-span-6) */}
-              <div className="lg:col-span-6">
-                <ReportPreview
-                  content={content}
-                  reportNumber={report?.report_number}
-                  status={report?.status}
-                  sectionRefs={sectionRefs}
-                  report={report}
-                />
-              </div>
-
-              {/* Right Column: Edit Section Panel (col-span-3) */}
-              <div className="lg:col-span-3 sticky top-4">
-                <ReportEditSectionPanel
-                  activeSection={activeSection}
-                  content={content}
-                  isSigned={isSigned}
-                  onSignReport={() => setSignModalOpen(true)}
-                  onViewSignedReport={() => {
-                    const rId = report?.id || report?.report_id
-                    if (rId && rId !== 'undefined') {
-                      navigate(`/doctor/reports/${rId}`)
-                    }
-                  }}
-                  onContentChange={handleContentChange}
-                  onDownloadPdf={handleDownloadPdf}
-                  onSaveDraft={handleSaveDraft}
-                  onSharePatient={handleSharePatient}
-                  onScheduleFollowup={() => setScheduleModalOpen(true)}
-                  onReferSpecialist={handleReferSpecialist}
-                  savingDraft={savingDraft}
-                  downloadingPdf={downloadingPdf}
-                />
-              </div>
-            </div>
-
-            {/* Sign Report Button / View Signed Report (Prominent Bottom Banner) */}
-            <div className="mt-8 rounded-2xl border-2 border-accent bg-surface p-5 shadow-lg flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <h3 className="text-sm font-black text-primary">
-                  {report?.status === 'signed' || report?.status === 'addendum'
-                    ? 'Report Digitally Signed & Locked'
-                    : 'Finalize & Digitally Sign Report'}
-                </h3>
-                <p className="text-xs text-primary/60">
-                  {report?.status === 'signed' || report?.status === 'addendum'
-                    ? 'This report is permanently sealed with physician credentials and available in the clinical repository.'
-                    : 'Digitally lock this report with physician registration credentials and produce an official auditable record.'}
-                </p>
-              </div>
-              {report?.status === 'signed' || report?.status === 'addendum' ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const rId = report?.id || report?.report_id
-                    if (rId && rId !== 'undefined') {
-                      navigate(`/doctor/reports/${rId}`)
-                    } else {
-                      console.error('Report ID is undefined, cannot navigate')
-                    }
-                  }}
-                  className="flex items-center gap-2 rounded-xl bg-emerald-600 px-6 py-3 text-sm font-bold text-white shadow-md transition hover:bg-emerald-700"
-                >
-                  <ShieldCheck size={18} /> View Signed Report
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setSignModalOpen(true)}
-                  className="flex items-center gap-2 rounded-xl bg-accent px-6 py-3 text-sm font-bold text-white shadow-md transition hover:bg-accent/90"
-                >
-                  <ShieldCheck size={18} /> Sign Report
-                </button>
-              )}
-            </div>
+            </Disclosure>}
+            <ReportPreview content={content} reportNumber={report?.report_number} status={report?.status} sectionRefs={sectionRefs} report={report}/>
+            <div className="care-sticky"><p>{HOSTED_DEMO ? 'Public sample report. No real signature or delivery is created.' : isSigned?'Signed report. Continue to sharing and follow-up.':'Signing locks edits. Later changes require an addendum.'}</p><div className="flex flex-wrap gap-2"><button className="care-secondary" disabled={downloadingPdf} onClick={handleDownloadPdf}>Download PDF</button>{!isSigned&&<button className="care-secondary" disabled={HOSTED_DEMO||savingDraft||signing} onClick={handleSaveDraft}>{savingDraft?'Saving…':'Save draft'}</button>}<CareAction disabled={!isSigned && (!signer || savingDraft)} onClick={isSigned?handleSharePatient:()=>setSignModalOpen(true)}>{isSigned?'Share & follow-up':(HOSTED_DEMO ? 'Simulate signing' : 'Sign report')}</CareAction></div></div>
           </>
         ) : null}
 
@@ -309,8 +238,8 @@ function ScanReport() {
         {signModalOpen && (
           <SignReportModal
             reportNumber={report?.report_number}
-            doctorName={report?.content?.patient_info?.referring_physician || 'Dr. Mehta'}
-            registrationNumber="TNMC123456"
+            doctorName={signer?.full_name}
+            registrationNumber={signer?.registration_number}
             onClose={() => setSignModalOpen(false)}
             onConfirm={handleSignConfirm}
             signing={signing}

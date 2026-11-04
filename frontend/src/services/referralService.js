@@ -4,8 +4,8 @@ export function fetchSpecialists() {
   return api.get('/doctor/referrals/specialists')
 }
 
-export function fetchPatientReferralContext(patientId) {
-  return api.get('/doctor/referrals/patient-context/' + patientId)
+export function fetchPatientReferralContext(patientId, scanId) {
+  return api.get('/doctor/referrals/patient-context/' + patientId, { params: { scan_id: scanId } })
 }
 
 export function createReferral(payload) {

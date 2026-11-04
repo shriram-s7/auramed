@@ -13,6 +13,8 @@ import {
   Microscope,
 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
+import { DEMO_ACCESS_ENABLED, BACKEND_CONNECTED, HOSTED_DEMO } from '../../config/demoAccess'
+import { TEST_ACCOUNTS } from '../../components/dev/DevTestingPanel'
 
 export default function LoginPage() {
   const navigate = useNavigate()
@@ -24,6 +26,21 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+
+  useEffect(() => {
+    const account = location.state?.demoAccount
+    if (DEMO_ACCESS_ENABLED && account) {
+      setEmail(account.email)
+      setPassword(account.password)
+      setError('')
+    }
+  }, [location.state])
+
+  const selectDemo = (account) => {
+    setEmail(account.email)
+    setPassword(account.password)
+    setError('')
+  }
 
   // If already authenticated, redirect to appropriate portal
   useEffect(() => {
@@ -43,6 +60,10 @@ export default function LoginPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    if (DEMO_ACCESS_ENABLED && !BACKEND_CONNECTED) {
+      setError('This is the frontend preview. Sign-in will be available when the backend is connected.')
+      return
+    }
     if (!email.trim() || !password) {
       setError('Please enter both email/identifier and password.')
       return
@@ -74,7 +95,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 flex flex-col justify-center py-12 sm:px-6 lg:px-8 relative overflow-hidden select-none">
+    <div className="min-h-screen bg-slate-950 flex flex-col justify-center pt-10 pb-24 sm:px-6 lg:px-8 relative overflow-hidden">
       {/* Background visual elements */}
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-teal-950/40 via-slate-950 to-slate-950 pointer-events-none" />
       <div className="absolute -top-40 -left-40 w-96 h-96 bg-teal-500/10 rounded-full blur-3xl pointer-events-none" />
@@ -93,15 +114,39 @@ export default function LoginPage() {
         </Link>
 
         <h2 className="text-center text-2xl font-bold tracking-tight text-white">
-          Sign in to Clinical Portal
+          {HOSTED_DEMO ? 'Explore the AuraMed demo' : 'Sign in to Clinical Portal'}
         </h2>
         <p className="mt-2 text-center text-xs text-slate-400">
-          Secure, authenticated access for clinicians, patients, and administrators
+          {HOSTED_DEMO ? 'Public sample accounts · No personal data needed' : 'Secure, authenticated access for clinicians, patients, and administrators'}
         </p>
       </div>
 
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md relative z-10 px-4 sm:px-0">
-        <div className="bg-slate-900/90 backdrop-blur-md border border-slate-800 py-8 px-6 shadow-2xl rounded-2xl sm:px-10">
+      <div className={`mt-8 mx-auto w-full relative z-10 px-4 ${HOSTED_DEMO ? 'max-w-5xl grid items-start gap-6 md:grid-cols-2' : 'max-w-md sm:px-0'}`}>
+          {HOSTED_DEMO && (
+            <section aria-labelledby="demo-login-heading" className="order-2 md:order-1 rounded-2xl border-2 border-amber-300 bg-amber-50 p-5 sm:p-6 text-slate-900 shadow-lg shadow-amber-400/10">
+              <span className="inline-flex rounded-full bg-amber-300 px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wider">New here? Start with a demo</span>
+              <h3 id="demo-login-heading" className="mt-3 text-lg font-bold">No account to remember.</h3>
+              <p className="mt-1 text-sm text-slate-700">Choose a role to fill the sign-in form, then select Sign In. Start with Doctor to explore screening.</p>
+              <div className="mt-4 grid grid-cols-3 gap-2">
+                {[
+                  { label: 'Doctor', account: TEST_ACCOUNTS.DOCTORS[0] },
+                  { label: 'Patient', account: TEST_ACCOUNTS.PATIENTS[0] },
+                  { label: 'Admin', account: TEST_ACCOUNTS.ADMIN[0] },
+                ].map(({ label, account }) => (
+                  <button key={label} type="button" onClick={() => selectDemo(account)} aria-pressed={email === account.email}
+                    className={`rounded-xl border px-2 py-3 text-sm font-bold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-700 ${email === account.email ? 'border-teal-700 bg-teal-700 text-white' : 'border-amber-300 bg-white hover:bg-amber-100 text-slate-900'}`}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-3 text-xs leading-relaxed text-slate-700">After signing in as Doctor, open a screening module and look for the bright <strong>Try demo inputs</strong> section. It provides a sample scan and clinical details.</p>
+              {HOSTED_DEMO && <p className="mt-3 rounded-lg bg-slate-900 p-3 text-xs leading-relaxed text-white"><strong className="block text-amber-300 mb-1">Ready to try — no backend required</strong>Nine saved model examples, heatmaps and demo PDFs. Custom uploads and real accounts need the full backend. Signing and sharing are simulated.</p>}
+              {!BACKEND_CONNECTED && <div role="status" className="mt-3 rounded-lg bg-slate-900 p-3 text-xs leading-relaxed text-white"><strong className="block text-amber-300 mb-1">Preview available · Sign-in coming next</strong>The website is live, but its backend is not connected yet. You can fill demo credentials now; login, image analysis and reports will become available once it is connected.</div>}
+            </section>
+          )}
+        <div className="order-1 md:order-2">
+        <div className="bg-slate-900/90 backdrop-blur-md border border-slate-800 py-6 px-6 shadow-2xl rounded-2xl sm:px-8">
+          {HOSTED_DEMO && <div className="mb-6"><h3 className="text-xl font-bold text-white">Sign in</h3><p className="mt-2 text-sm text-slate-400">Choose a sample account or enter its credentials below.</p></div>}
           {error && (
             <div className="mb-5 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 flex items-start space-x-3 text-rose-300 text-xs animate-shake">
               <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
@@ -164,7 +209,7 @@ export default function LoginPage() {
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || (DEMO_ACCESS_ENABLED && !BACKEND_CONNECTED)}
               className="w-full flex justify-center items-center py-2.5 px-4 border border-transparent rounded-xl shadow-md text-sm font-semibold text-slate-950 bg-gradient-to-r from-teal-400 to-cyan-400 hover:from-teal-300 hover:to-cyan-300 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-teal-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
             >
               {loading ? (
@@ -174,7 +219,7 @@ export default function LoginPage() {
                 </div>
               ) : (
                 <span className="flex items-center space-x-1.5">
-                  <span>Sign In</span>
+                  <span>{DEMO_ACCESS_ENABLED && !BACKEND_CONNECTED ? 'Sign-in awaits backend connection' : 'Sign In'}</span>
                   <ArrowRight className="w-4 h-4" />
                 </span>
               )}
@@ -182,9 +227,12 @@ export default function LoginPage() {
           </form>
 
           <div className="mt-6 pt-5 border-t border-slate-800/80 flex flex-col space-y-3 text-center">
-            <div className="text-xs text-slate-400">
-              Need a patient account? Ask your clinic to register you and provide your sign-in details.
-</div>
+            {!HOSTED_DEMO && <div className="text-xs text-slate-400">
+              New patient without an account?{' '}
+              <Link to="/register" className="text-teal-400 hover:text-teal-300 font-semibold underline underline-offset-2">
+                Register as Patient
+              </Link>
+            </div>}
             <div>
               <Link to="/" className="text-xs text-slate-500 hover:text-slate-400">
                 &larr; Return to AuraMed Overview
@@ -196,7 +244,8 @@ export default function LoginPage() {
         {/* Security / Compliance Badge */}
         <div className="mt-6 flex items-center justify-center space-x-2 text-slate-500 text-[11px]">
           <ShieldCheck className="w-3.5 h-3.5 text-teal-400/80" />
-          <span>Authenticated access &bull; Clinician-led care &bull; Research prototype</span>
+          <span>{HOSTED_DEMO ? 'Demo session · Public sample data' : 'Authenticated access · Role-based portals'}</span>
+        </div>
         </div>
       </div>
     </div>

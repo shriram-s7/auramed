@@ -32,6 +32,7 @@ class Appointment(Base, UUIDPKMixin, TimestampMixin):
     time = synonym("scheduled_time")
     type = synonym("appointment_type")
 
+    reminder_plan = relationship('AppointmentReminder', back_populates='appointment', uselist=False, cascade='all, delete-orphan')
     patient = relationship("PatientProfile", foreign_keys=[patient_id])
     doctor = relationship("DoctorProfile", foreign_keys=[doctor_id])
     scan = relationship("Scan", foreign_keys=[scan_id])

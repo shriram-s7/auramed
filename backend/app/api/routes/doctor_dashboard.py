@@ -96,7 +96,7 @@ def _compute_stats(db: Session, doctor: DoctorProfile) -> DashboardStats:
         db.query(Appointment)
         .filter(
             Appointment.doctor_id == doctor.id,
-            Appointment.status == AppointmentStatus.scheduled,
+            Appointment.status.in_([AppointmentStatus.scheduled, AppointmentStatus.rescheduled]),
             Appointment.scheduled_date >= today,
         )
         .count()
@@ -105,7 +105,7 @@ def _compute_stats(db: Session, doctor: DoctorProfile) -> DashboardStats:
         db.query(Appointment)
         .filter(
             Appointment.doctor_id == doctor.id,
-            Appointment.status == AppointmentStatus.scheduled,
+            Appointment.status.in_([AppointmentStatus.scheduled, AppointmentStatus.rescheduled]),
             Appointment.scheduled_date >= today,
             Appointment.scheduled_date <= today + timedelta(days=7),
         )
@@ -226,7 +226,7 @@ def _compute_upcoming_followups(db: Session, doctor: DoctorProfile) -> list[Upco
         db.query(Appointment)
         .filter(
             Appointment.doctor_id == doctor.id,
-            Appointment.status == AppointmentStatus.scheduled,
+            Appointment.status.in_([AppointmentStatus.scheduled, AppointmentStatus.rescheduled]),
             Appointment.scheduled_date >= today,
         )
         .order_by(Appointment.scheduled_date.asc())

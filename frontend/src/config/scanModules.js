@@ -4,8 +4,8 @@ export const SCAN_MODULES = {
     label: 'Breast Cancer',
     subtitle: 'AI-assisted mammogram analysis fused with clinical risk factors to support breast cancer screening decisions.',
     accent: 'pink',
-    acceptedFormats: 'JPEG, PNG',
-    multiView: false,
+    acceptedFormats: 'JPEG, PNG, BMP',
+    multiView: true,
     viewOptions: ['R MLO', 'R CC', 'L MLO', 'L CC'],
     referenceTabs: [
       {
@@ -132,27 +132,6 @@ export const SCAN_MODULES = {
       {
         title: 'Imaging Details',
         fields: [
-          {
-            key: 'mammogram_views',
-            label: 'Mammogram Views Uploaded',
-            type: 'multiselect',
-            options: [
-              { value: 'R MLO', label: 'R MLO' },
-              { value: 'R CC', label: 'R CC' },
-              { value: 'L MLO', label: 'L MLO' },
-              { value: 'L CC', label: 'L CC' },
-            ],
-          },
-          {
-            key: 'image_quality',
-            label: 'Image Quality',
-            type: 'select',
-            options: [
-              { value: 'good', label: 'Good' },
-              { value: 'adequate', label: 'Adequate' },
-              { value: 'poor', label: 'Poor' },
-            ],
-          },
           { key: 'notes', label: 'Notes', type: 'textarea', required: false, maxLength: 500 },
         ],
       },
@@ -164,7 +143,7 @@ export const SCAN_MODULES = {
     label: 'Cervical Cancer',
     subtitle: 'AI-assisted cytology analysis combined with clinical and HPV history to support cervical cancer screening.',
     accent: 'purple',
-    acceptedFormats: 'JPEG, PNG, TIFF',
+    acceptedFormats: 'JPEG, PNG, TIFF, BMP',
     multiView: false,
     referenceTabs: [
       {
@@ -318,7 +297,7 @@ export const SCAN_MODULES = {
     label: 'PCOS',
     subtitle: 'AI-assisted ultrasound and hormonal panel analysis fused with Rotterdam-criteria clinical scoring for PCOS screening.',
     accent: 'teal',
-    acceptedFormats: 'JPEG, PNG, DICOM',
+    acceptedFormats: 'JPEG, PNG, BMP',
     multiView: false,
     referenceTabs: [
       {

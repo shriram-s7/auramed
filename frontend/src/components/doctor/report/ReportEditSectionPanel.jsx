@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 
 function ReportEditSectionPanel({
+  hideActions = false,
   activeSection,
   content,
   isSigned = false,
@@ -208,6 +209,7 @@ function ReportEditSectionPanel({
         </div>
       )}
 
+      {!hideActions && <>
       {/* Quick Actions */}
       <div className="border-t border-border pt-4">
         <label className="text-xs font-bold uppercase tracking-wider text-primary/60">
@@ -299,6 +301,7 @@ function ReportEditSectionPanel({
           </button>
         </div>
       </div>
+      </>}
     </div>
   )
 }

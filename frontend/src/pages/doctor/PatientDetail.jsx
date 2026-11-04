@@ -1,3 +1,5 @@
+import useDataSync from '../../hooks/useDataSync'
+import { useDraftState, useServerDraftState } from '../../hooks/useDraftState'
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
@@ -46,30 +48,33 @@ const TABS = [
 ]
 
 function PatientDetail() {
+  useDataSync(() => load())
   const params = useParams()
   const patientId = params.patientId || params.id
   const navigate = useNavigate()
 
   const [detail, setDetail] = useState(null)
   const [loading, setLoading] = useState(true)
-  const [tab, setTab] = useState('Overview')
+  const [tab, setTab] = useDraftState('tab', 'Overview')
   const [toast, setToast] = useState(null)
   const [scanPickerOpen, setScanPickerOpen] = useState(false)
   const [editModalOpen, setEditModalOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
-  const [notesEditing, setNotesEditing] = useState(false)
-  const [notesDraft, setNotesDraft] = useState('')
+  const [notesEditing, setNotesEditing] = useDraftState('notesEditing', false)
+  const [notesDraft, setNotesDraft, hydrateNotes, commitNotes] = useServerDraftState('notesDraft', '')
+  const [loadError, setLoadError] = useState('')
 
   const load = useCallback(async () => {
     const res = await fetchPatientDetail(patientId)
 
     setDetail(res.data)
-    setNotesDraft(res.data.patient.overall_notes || '')
-  }, [patientId])
+    hydrateNotes(res.data.patient.overall_notes || '')
+    setLoadError('')
+  }, [patientId, hydrateNotes])
 
   useEffect(() => {
     setLoading(true)
-    load().finally(() => setLoading(false))
+    load().catch(() => setLoadError('Patient details could not be loaded. Please try again.')).finally(() => setLoading(false))
   }, [load])
 
   async function handleSavePatient(payload) {
@@ -80,6 +85,7 @@ function PatientDetail() {
 
   async function handleSaveOverallNotes() {
     await updateOverallNotes(patientId, notesDraft)
+    commitNotes(notesDraft)
     await load()
     setNotesEditing(false)
     setToast('Notes updated.')
@@ -117,7 +123,7 @@ function PatientDetail() {
 
   function openLatestScan(moduleStatus) {
     if (moduleStatus.last_scan_id) {
-      navigate(`/doctor/scan/${moduleStatus.module}/results/${moduleStatus.last_scan_id}`)
+      navigate(moduleStatus.last_scan_status === 'draft' ? `/doctor/scan/${moduleStatus.module}?patientId=${patientId}&scanId=${moduleStatus.last_scan_id}` : `/doctor/scan/${moduleStatus.module}/results/${moduleStatus.last_scan_id}`)
     }
   }
 
@@ -125,8 +131,10 @@ function PatientDetail() {
     navigate(`/doctor/scan/${module}?patientId=${patientId}`)
   }
 
+  if (loadError) return <DoctorLayout><div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-6 text-sm">{loadError} <button className="font-semibold underline" onClick={() => load().catch(() => setLoadError('Patient details could not be loaded. Please try again.'))}>Retry</button></div></DoctorLayout>
   if (loading || !detail) {
-    return (
+
+  return (
       <DoctorLayout>
         <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
           <Skeleton className="h-8 w-64" />
@@ -254,6 +262,7 @@ function PatientDetail() {
         <div className="mt-6">
           {tab === 'Overview' && (
             <div className="space-y-6">
+              {modules.some(m => m.last_scan_id && m.last_scan_status !== 'draft') && <section className="care-panel space-y-3"><h2>Examination care plans</h2><p className="text-sm text-slate-500">Review sharing, follow-up appointments and referrals for each latest examination.</p><div className="flex flex-wrap gap-3">{modules.filter(m => m.last_scan_id && m.last_scan_status !== 'draft').map(m => <button key={m.last_scan_id} className="care-secondary" onClick={() => navigate(`/doctor/scan/${m.module}/share/${m.last_scan_id}`)}>{m.module.toUpperCase()} · View care plan →</button>)}</div></section>}
               <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 {modules.map((m) => (
                   <ModuleStatusCard
@@ -322,7 +331,7 @@ function PatientDetail() {
                 <div className="space-y-6 lg:col-span-2">
                   <RecentScansGrid
                     scans={recentScans}
-                    onSelect={(s) => navigate(`/doctor/scan/${s.module}/results/${s.scan_id}`)}
+                    onSelect={(s) => navigate(s.status === 'draft' ? `/doctor/scan/${s.module}?patientId=${patientId}&scanId=${s.scan_id}` : `/doctor/scan/${s.module}/results/${s.scan_id}`)}
                     onViewAll={() => setTab('Scan History')}
                   />
                   <RiskTrendChart riskTrend={riskTrend} />

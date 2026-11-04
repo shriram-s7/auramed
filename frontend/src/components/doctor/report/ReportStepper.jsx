@@ -1,11 +1,12 @@
 import { Check, ChevronRight, Lock } from 'lucide-react'
+import { Link } from 'react-router-dom'
 
-function ReportStepper({ currentStep = 3, isSigned = false }) {
+function ReportStepper({ currentStep = 3, isSigned = false, module, scanId, patientId, resultsReady = currentStep > 1 }) {
   const steps = [
-    { id: 1, label: 'Input and Analysis' },
-    { id: 2, label: 'Results Review' },
-    { id: 3, label: 'Generate Report' },
-    { id: 4, label: 'Share and Follow-up' },
+    { id: 1, label: 'Prepare' },
+    { id: 2, label: 'Review results' },
+    { id: 3, label: 'Review & sign' },
+    { id: 4, label: 'Share & follow-up' },
   ]
 
   return (
@@ -14,11 +15,17 @@ function ReportStepper({ currentStep = 3, isSigned = false }) {
         {steps.map((step, idx) => {
           const isCompleted = step.id < currentStep || (step.id === 3 && isSigned)
           const isCurrent = step.id === currentStep
-          const isLocked = step.id === 4 && !isSigned && currentStep <= 3
+          const isLocked = step.id === 4 ? !isSigned : step.id > 1 && !resultsReady
+          const paths = module && scanId ? {
+            1: `/doctor/scan/${module}?${new URLSearchParams({ ...(patientId ? { patientId } : {}), scanId })}`,
+            2: `/doctor/scan/${module}/results/${scanId}`,
+            3: `/doctor/scan/${module}/report/${scanId}`,
+            4: `/doctor/scan/${module}/share/${scanId}`,
+          } : {}
 
           return (
             <div key={step.id} className="flex items-center gap-3">
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2.5" aria-current={isCurrent ? 'step' : undefined}>
                 <span
                   className={`flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold transition ${
                     isCurrent
@@ -49,7 +56,7 @@ function ReportStepper({ currentStep = 3, isSigned = false }) {
                       : 'text-primary/40 font-medium'
                   }`}
                 >
-                  {step.label}
+                  {paths[step.id] && !isLocked && !isCurrent ? <Link to={paths[step.id]} className="hover:text-accent hover:underline">{step.label}</Link> : step.label}
                   {isLocked && <span className="text-[10px] text-slate-400 font-normal">(Locked)</span>}
                 </span>
               </div>

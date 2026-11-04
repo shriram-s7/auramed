@@ -1,3 +1,6 @@
+import {CareHeader,Disclosure} from '../../components/common/CareUI'
+import useDataSync from '../../hooks/useDataSync'
+import { useDraftState } from '../../hooks/useDraftState'
 import React, { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -27,6 +30,7 @@ import {
 } from '../../services/patientPortalService'
 
 export default function PatientDashboard() {
+  useDataSync(() => loadDashboardData())
   const navigate = useNavigate()
 
   // State
@@ -44,23 +48,27 @@ export default function PatientDashboard() {
   const [actionLoading, setActionLoading] = useState(false)
 
   // Reschedule form
-  const [rescheduleDate, setRescheduleDate] = useState('2026-09-24')
-  const [rescheduleTime, setRescheduleTime] = useState('11:00 AM')
-  const [cancelReason, setCancelReason] = useState('Personal scheduling conflict')
+  const [rescheduleDate, setRescheduleDate] = useDraftState('rescheduleDate', '')
+  const [rescheduleTime, setRescheduleTime] = useDraftState('rescheduleTime', '11:00 AM')
+  const [cancelReason, setCancelReason] = useDraftState('cancelReason', 'Personal scheduling conflict')
 
   const showToast = (msg, type = 'success') => {
     setToastMessage({ text: msg, type })
     setTimeout(() => setToastMessage(null), 4000)
   }
 
+  const [loadError, setLoadError] = useState('')
+
   // Load dashboard
   const loadDashboardData = async () => {
     try {
       setLoading(true)
+      setLoadError('')
       const res = await fetchPatientDashboard()
       setData(res.data)
     } catch (err) {
       console.error('Error loading patient dashboard:', err)
+      setLoadError('Could not load your dashboard. Please try again.')
     } finally {
       setLoading(false)
     }
@@ -76,7 +84,8 @@ export default function PatientDashboard() {
     const interval = setInterval(() => {
       setTipIndex(prev => (prev + 1) % data.health_tips.length)
     }, 6000)
-    return () => clearInterval(interval)
+
+  return () => clearInterval(interval)
   }, [data])
 
   const handleReschedule = async e => {
@@ -161,31 +170,9 @@ export default function PatientDashboard() {
           </div>
         )}
 
-        {/* TOP SECTION: Greeting + Motivational Card */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-              Welcome back, {firstName}!
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              Here is an overview of your health, reports, and upcoming appointments.
-            </p>
-          </div>
-
-          {/* Motivational Card Top Right (Heart icon, "Your health matters", "Regular screening...") */}
-          <div className="bg-gradient-to-r from-rose-50 via-pink-50 to-teal-50 border border-pink-200/60 rounded-3xl p-4 shadow-2xs flex items-center space-x-3.5 max-w-md">
-            <div className="w-10 h-10 rounded-2xl bg-white text-rose-500 flex items-center justify-center shadow-xs flex-shrink-0">
-              <Heart className="w-5 h-5 fill-rose-500 text-rose-500" />
-            </div>
-            <div>
-              <p className="font-bold text-xs text-slate-900">Your health matters</p>
-              <p className="text-[11px] text-slate-600 leading-snug mt-0.5">
-                Regular screening helps in early detection and better outcomes.
-              </p>
-            </div>
-          </div>
-        </div>
-
+        {loadError && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm">{loadError} <button onClick={loadDashboardData} className="font-semibold underline">Retry</button></div>}
+        {nextAppt?.pending_request && <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">Your request for {nextAppt.pending_request.date} at {nextAppt.pending_request.time} is awaiting doctor confirmation. The original visit stays confirmed.</div>}
+        <CareHeader eyebrow="Your care" title={`Welcome back, ${firstName}`} description="Your shared reports and next appointment, together in one place."/>
         {/* FOUR STAT CARDS:
             1. Total Reports (links to /patient/reports)
             2. Upcoming Appointments count (links to appointments)
@@ -200,7 +187,7 @@ export default function PatientDashboard() {
           >
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Reports</p>
-              <p className="text-2xl font-black text-slate-900 mt-1">{data?.stats?.total_reports ?? 3}</p>
+              <p className="text-2xl font-black text-slate-900 mt-1">{data?.stats?.total_reports ?? 0}</p>
               <p className="text-xs text-teal-600 font-semibold mt-1 group-hover:underline flex items-center gap-1">
                 <span>View all reports</span>
                 <ChevronRight className="w-3 h-3" />
@@ -218,7 +205,7 @@ export default function PatientDashboard() {
           >
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Upcoming Appointments</p>
-              <p className="text-2xl font-black text-slate-900 mt-1">{data?.stats?.upcoming_appointments ?? 1}</p>
+              <p className="text-2xl font-black text-slate-900 mt-1">{data?.stats?.upcoming_appointments ?? 0}</p>
               <p className="text-xs text-purple-600 font-semibold mt-1 group-hover:underline flex items-center gap-1">
                 <span>Manage visit</span>
                 <ChevronRight className="w-3 h-3" />
@@ -231,12 +218,12 @@ export default function PatientDashboard() {
 
           {/* Card 3: Last Scan Date */}
           <Link
-            to={`/patient/reports/${data?.stats?.last_report_id || 'rep-demo-01'}`}
+            to={data?.stats?.last_report_id ? `/patient/reports/${data.stats.last_report_id}` : '/patient/reports'}
             className="bg-white hover:bg-pink-50/20 rounded-3xl p-5 border border-slate-200/80 shadow-xs transition-all group flex items-center justify-between"
           >
             <div>
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Last Scan Date</p>
-              <p className="text-lg font-black text-slate-900 mt-2">{data?.stats?.last_scan_date || 'Sep 08, 2026'}</p>
+              <p className="text-lg font-black text-slate-900 mt-2">{data?.stats?.last_scan_date || 'No scans yet'}</p>
               <p className="text-xs text-pink-600 font-semibold mt-1 group-hover:underline flex items-center gap-1">
                 <span>Review scan findings</span>
                 <ChevronRight className="w-3 h-3" />
@@ -319,7 +306,7 @@ export default function PatientDashboard() {
               </div>
             </div>
 
-            {/* HEALTH TIMELINE PREVIEW (Horizontal dotted timeline with 4 dots) */}
+<Disclosure title="Your health timeline and guidance">            {/* HEALTH TIMELINE PREVIEW (Horizontal dotted timeline with 4 dots) */}
             <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-xs space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div>
@@ -395,6 +382,7 @@ export default function PatientDashboard() {
                 </div>
               )}
             </div>
+</Disclosure>
           </div>
 
           {/* RIGHT COLUMN (lg:col-span-4) */}
@@ -404,7 +392,7 @@ export default function PatientDashboard() {
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h3 className="text-sm font-bold text-slate-900 tracking-tight">Next Scheduled Appointment</h3>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  Confirmed
+                  {nextAppt ? 'Confirmed' : 'No visit booked'}
                 </span>
               </div>
 
@@ -448,7 +436,7 @@ export default function PatientDashboard() {
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
-                        onClick={() => setShowRescheduleModal(true)}
+                        onClick={() => (setRescheduleDate(previous => previous || nextAppt.date), setShowRescheduleModal(true))}
                         className="py-2 px-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-2xl text-xs transition-colors text-center"
                       >
                         Reschedule
@@ -524,7 +512,7 @@ export default function PatientDashboard() {
                 <span className="text-xs font-bold uppercase tracking-wider">Your Privacy Matters</span>
               </div>
               <p className="text-xs text-slate-300 leading-relaxed">
-                All imaging data and reports are strictly encrypted under HIPAA and Indian DPDP guidelines. Only your assigned doctors can view your medical records.
+                Your portal shows reports shared by your treating clinician. Manage your contact preferences and data requests from your profile.
               </p>
               <Link
                 to="/patient/profile"

@@ -20,16 +20,18 @@ class Settings(BaseSettings):
     smtp_password: str | None = None
     from_email: str = "noreply@auramed.in"
     from_name: str = "AuraMed"
-    # Preview is explicit and never contacts an external provider.
-    messaging_mode: str = "preview"
-    clinic_timezone: str = "Asia/Kolkata"
+
+    # Optional real SMS delivery through Twilio. Keep credentials in backend/.env.
     twilio_account_sid: str | None = None
     twilio_auth_token: str | None = None
-    twilio_sms_from: str | None = None
+    twilio_api_key_sid: str | None = None
+    twilio_api_key_secret: str | None = None
+    twilio_phone_number: str | None = None
+    twilio_from_number: str | None = None
+    twilio_messaging_service_sid: str | None = None
+    twilio_sms_trial_mode: bool = False
     twilio_whatsapp_from: str | None = None
     twilio_whatsapp_content_sid: str | None = None
-    notification_scheduler_enabled: bool = True
-    allow_database_fallback: bool = False
 
     # Deep learning weights paths
     breast_model_path: str = "app/ml/weights/breast_model.pth"

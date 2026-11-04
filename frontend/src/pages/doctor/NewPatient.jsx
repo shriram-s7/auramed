@@ -1,11 +1,10 @@
+import { useDraftState } from '../../hooks/useDraftState'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Check, ChevronRight, Copy, Printer, X } from 'lucide-react'
 import DoctorLayout from '../../components/doctor/DoctorLayout'
 import Toast from '../../components/common/Toast'
 import { createPatient } from '../../services/patientService'
-
-const DRAFT_KEY = 'auramed_new_patient_draft'
 
 const STEPS = ['Basic Information', 'Medical History', 'Consent', 'Review and Save']
 
@@ -89,38 +88,13 @@ function validateEmail(email) {
 
 function NewPatient() {
   const navigate = useNavigate()
-  const [step, setStep] = useState(1)
-  const [form, setForm] = useState(() => {
-    try {
-      const raw = localStorage.getItem(DRAFT_KEY)
-      if (raw) return { ...defaultForm(), ...JSON.parse(raw) }
-    } catch {
-      // ignore corrupt draft
-    }
-    return defaultForm()
-  })
+  const [step, setStep] = useDraftState('step', 1)
+  const [form, setForm] = useDraftState('form', defaultForm)
   const [errors, setErrors] = useState({})
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState(null)
   const [successInfo, setSuccessInfo] = useState(null)
   const [addAnotherFlow, setAddAnotherFlow] = useState(false)
-
-  const draftToastShownRef = useRef(false)
-
-  useEffect(() => {
-    if (draftToastShownRef.current) return
-    draftToastShownRef.current = true
-    if (localStorage.getItem(DRAFT_KEY)) {
-      setToast('Restored your saved draft.')
-    }
-  }, [])
-
-  useEffect(() => {
-    const t = setTimeout(() => {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(form))
-    }, 500)
-    return () => clearTimeout(t)
-  }, [form])
 
   function update(field, value) {
     setForm((f) => ({ ...f, [field]: value }))
@@ -203,7 +177,7 @@ function NewPatient() {
   }
 
   function saveDraftNow() {
-    localStorage.setItem(DRAFT_KEY, JSON.stringify(form))
+    setForm({ ...form })
     setToast('Draft saved.')
   }
 
@@ -236,7 +210,8 @@ function NewPatient() {
     setAddAnotherFlow(addAnother)
     try {
       const res = await createPatient(buildPayload())
-      localStorage.removeItem(DRAFT_KEY)
+      setForm(defaultForm())
+      setStep(1)
       setSuccessInfo(res.data)
     } catch (err) {
       setToast(err.response?.data?.detail || 'Could not save this patient. Please try again.')

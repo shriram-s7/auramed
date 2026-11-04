@@ -34,6 +34,7 @@ export function shareReportWithPatient(reportId, payload = {}) {
     share_with_physician: payload.share_with_physician ?? false,
     physician_id: payload.physician_id || undefined,
     message: payload.message || undefined,
+    sections: payload.sections,
   }
   return api.post('/doctor/reports/' + reportId + '/share', data)
 }

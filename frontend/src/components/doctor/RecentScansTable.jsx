@@ -48,19 +48,19 @@ function RecentScansTable({ scans }) {
                 </div>
               </td>
               <td className="px-4 py-3">
-                <RiskBadge level={s.risk_level} />
+                {s.status==='draft'?<span className="text-xs text-slate-500">Draft · inputs saved</span>:<RiskBadge level={s.risk_level} />}
               </td>
               <td className="px-4 py-3 text-primary/70">{s.scan_date || '—'}</td>
               <td className="px-4 py-3 text-right">
                 <button
                   type="button"
                   onClick={() =>
-                    s.report_id && s.report_id !== 'undefined'
+                    s.status === 'draft' ? navigate(`/doctor/scan/${s.module}?patientId=${s.patient_id}&scanId=${s.scan_id}`) : s.report_id && s.report_id !== 'undefined'
                       ? navigate(`/doctor/reports/${s.report_id}`)
                       : navigate(`/doctor/scan/${s.module}/results/${s.scan_id}`)
                   }
                   className="rounded-md p-1.5 text-primary/50 hover:bg-background hover:text-accent"
-                  aria-label="Open report"
+                  aria-label={s.status === 'draft' ? 'Continue draft' : 'Open report'}
                 >
                   <FileText size={16} />
                 </button>

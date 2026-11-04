@@ -1,3 +1,5 @@
+import { HOSTED_DEMO } from '../../config/demoAccess'
+import { useDraftState } from '../../hooks/useDraftState'
 import React, { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import {
@@ -28,9 +30,10 @@ export default function PatientReportDetail() {
   const params = useParams()
   const reportId = params.reportId || params.id
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
 
   const [report, setReport] = useState(null)
-  const [activeTab, setActiveTab] = useState('summary') // 'summary' | 'findings' | 'recommendations' | 'next_steps'
+  const [activeTab, setActiveTab] = useDraftState('activeTab', 'summary') // 'summary' | 'findings' | 'recommendations' | 'next_steps'
   const [toastMessage, setToastMessage] = useState(null)
   const [downloadingPdf, setDownloadingPdf] = useState(false)
 
@@ -43,10 +46,11 @@ export default function PatientReportDetail() {
     setLoading(true)
     fetchPatientReportDetail(reportId || 'rep-demo-01')
       .then(res => setReport(res.data))
-      .catch(err => console.error(err))
+      .catch(err => setLoadError(err.response?.data?.detail || 'Could not load this report. Please try again.'))
       .finally(() => setLoading(false))
   }, [reportId])
 
+  if (loadError) return <div className="p-8 text-center space-y-3" role="alert"><p className="text-danger">{loadError}</p><button className="rounded-lg bg-accent px-4 py-2 text-white" onClick={() => window.location.reload()}>Retry</button></div>
   if (loading || !report) {
     return (
       <PatientLayout>
@@ -97,7 +101,7 @@ export default function PatientReportDetail() {
 
   const handleDownload = async () => {
     setDownloadingPdf(true)
-    showToast('Generating official diagnostic report PDF...')
+    showToast(HOSTED_DEMO ? 'Loading the labeled demo PDF...' : 'Generating official diagnostic report PDF...')
     try {
       const res = await downloadPatientReportPdf(reportId || 'rep-demo-01')
       const patientName = (header?.patient_name || 'Patient').replace(/\s+/g, '_')
@@ -105,7 +109,7 @@ export default function PatientReportDetail() {
       const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '')
       const filename = `AuraMed_${patientName}_${mod}_${dateStr}.pdf`
       triggerPdfDownload(res.data, filename)
-      showToast('Official clinical report PDF downloaded.')
+      showToast(HOSTED_DEMO ? 'Demo sample PDF downloaded.' : 'Official clinical report PDF downloaded.')
     } catch (err) {
       console.error('Failed to download PDF:', err)
       showToast('Failed to generate PDF. Please try again.')
@@ -147,6 +151,7 @@ export default function PatientReportDetail() {
           <span>Back to all reports</span>
         </Link>
 
+        {report.sharing_message && <div className="rounded-xl border border-teal-200 bg-teal-50 p-4 text-sm"><p className="font-semibold">Message from your doctor</p><p className="mt-1 whitespace-pre-wrap">{report.sharing_message}</p></div>}
         {/* REPORT HEADER:
             Module icon, report type, date, result badge (large)
             Patient name, Patient ID, Reporting Doctor, Hospital, Report ID
@@ -513,7 +518,7 @@ export default function PatientReportDetail() {
                   onClick={e => { e.preventDefault(); setActiveTab('next_steps') }}
                   className="p-2.5 rounded-xl bg-slate-50 hover:bg-teal-50/50 border border-slate-100 flex items-center justify-between block transition-colors"
                 >
-                  <span className="font-semibold">What Happens in a Core Biopsy?</span>
+                  <span className="font-semibold">{isPcosReport ? "Understanding PCOS Criteria" : "What Happens in a Core Biopsy?"}</span>
                   <ArrowRight className="w-3.5 h-3.5 text-teal-600" />
                 </a>
               </div>

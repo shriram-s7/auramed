@@ -1,3 +1,4 @@
+import { useDraftState } from '../../hooks/useDraftState'
 import React, { useState, useEffect, useMemo } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
@@ -161,11 +162,11 @@ export default function DoctorActivity() {
   const navigate = useNavigate()
 
   // Filter States
-  const [dateRange, setDateRange] = useState('30days')
-  const [actionType, setActionType] = useState('All')
-  const [module, setModule] = useState('All')
-  const [patientId, setPatientId] = useState('All')
-  const [page, setPage] = useState(1)
+  const [dateRange, setDateRange] = useDraftState('dateRange', '30days')
+  const [actionType, setActionType] = useDraftState('actionType', 'All')
+  const [module, setModule] = useDraftState('module', 'All')
+  const [patientId, setPatientId] = useDraftState('patientId', 'All')
+  const [page, setPage] = useDraftState('page', 1)
   const limit = 10
 
   // Data States

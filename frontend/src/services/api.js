@@ -1,11 +1,13 @@
 import axios from 'axios'
+import { HOSTED_DEMO } from '../config/demoAccess'
+import { createHostedDemoAdapter } from './hostedDemoAdapter'
 
-const AUTH_STORAGE_KEY = 'auramed_auth'
-const BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api'
+const AUTH_STORAGE_KEY = HOSTED_DEMO ? 'auramed_hosted_demo_auth' : 'auramed_auth'
+const BASE_URL = import.meta.env.VITE_API_BASE_URL || (import.meta.env.PROD ? '/api' : 'http://localhost:8000/api')
 
 export function readAuthStorage() {
   try {
-    const raw = localStorage.getItem(AUTH_STORAGE_KEY)
+    const raw = sessionStorage.getItem(AUTH_STORAGE_KEY) || localStorage.getItem(AUTH_STORAGE_KEY)
     if (raw) {
       const parsed = JSON.parse(raw)
       return {
@@ -14,6 +16,7 @@ export function readAuthStorage() {
         accessToken: parsed.accessToken || parsed.token,
       }
     }
+    if (HOSTED_DEMO) return null
     const token = localStorage.getItem('token')
     const role = localStorage.getItem('role')
     if (token) {
@@ -27,9 +30,12 @@ export function readAuthStorage() {
 
 export function writeAuthStorage(auth) {
   if (!auth) {
+    sessionStorage.removeItem(AUTH_STORAGE_KEY)
     localStorage.removeItem(AUTH_STORAGE_KEY)
-    localStorage.removeItem('token')
-    localStorage.removeItem('role')
+    if (!HOSTED_DEMO) {
+      localStorage.removeItem('token')
+      localStorage.removeItem('role')
+    }
     return
   }
   const normalized = {
@@ -37,11 +43,12 @@ export function writeAuthStorage(auth) {
     token: auth.token || auth.accessToken,
     accessToken: auth.accessToken || auth.token,
   }
+  sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(normalized))
   localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(normalized))
-  if (normalized.token) {
+  if (normalized.token && !HOSTED_DEMO) {
     localStorage.setItem('token', normalized.token)
   }
-  if (normalized.role) {
+  if (normalized.role && !HOSTED_DEMO) {
     localStorage.setItem('role', normalized.role)
   }
 }
@@ -78,6 +85,7 @@ function redirectToLogin() {
 
 export const api = axios.create({
   baseURL: BASE_URL,
+  ...(HOSTED_DEMO ? { adapter: createHostedDemoAdapter() } : {}),
 })
 
 api.interceptors.request.use((config) => {
@@ -98,9 +106,11 @@ async function performRefresh() {
     throw new Error('No refresh token available')
   }
 
-  const response = await axios.post(`${BASE_URL}/auth/refresh`, {
+  const response = await (HOSTED_DEMO ? api.post('/auth/refresh', {
     refresh_token: auth.refreshToken,
-  })
+  }) : axios.post(`${BASE_URL}/auth/refresh`, {
+    refresh_token: auth.refreshToken,
+  }))
 
   const updated = {
     ...auth,
@@ -131,7 +141,18 @@ function isPublicAuthRequest(url) {
 }
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const method = response.config?.method?.toLowerCase()
+    if (method && method !== 'get' && !response.config.url?.includes('/auth/')) {
+      window.dispatchEvent(new Event('auramed:data-changed'))
+      if (typeof BroadcastChannel !== 'undefined') {
+        const channel = new BroadcastChannel('auramed-data')
+        channel.postMessage({ changed: Date.now() })
+        channel.close()
+      }
+    }
+    return response
+  },
   async (error) => {
     const originalRequest = error.config
 

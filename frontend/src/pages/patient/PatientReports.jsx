@@ -1,3 +1,5 @@
+import useDataSync from '../../hooks/useDataSync'
+import { useDraftState } from '../../hooks/useDraftState'
 import React, { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -20,16 +22,18 @@ import { fetchPatientReports } from '../../services/patientPortalService'
 export default function PatientReports() {
   const [loading, setLoading] = useState(true)
   const [reports, setReports] = useState([])
-  const [moduleFilter, setModuleFilter] = useState('all')
-  const [searchQuery, setSearchQuery] = useState('')
+  const [moduleFilter, setModuleFilter] = useDraftState('moduleFilter', 'all')
+  const [searchQuery, setSearchQuery] = useDraftState('searchQuery', '')
 
-  useEffect(() => {
+  const loadReports = () => {
     setLoading(true)
     fetchPatientReports({ module: moduleFilter !== 'all' ? moduleFilter : undefined })
       .then(res => setReports(res.data || []))
       .catch(err => console.error(err))
       .finally(() => setLoading(false))
-  }, [moduleFilter])
+  }
+  useEffect(loadReports, [moduleFilter])
+  useDataSync(loadReports)
 
   const filtered = reports.filter(r => {
     if (!searchQuery) return true

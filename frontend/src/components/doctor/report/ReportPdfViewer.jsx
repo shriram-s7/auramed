@@ -1,4 +1,3 @@
-import SecureImage from '../../common/SecureImage'
 import { useState } from 'react'
 import { formatPatientAgeGender } from '../../../utils/formatAge'
 import {
@@ -161,7 +160,7 @@ function ReportPdfViewer({ report, onDownloadPdf }) {
                   </div>
                   <div className="text-right">
                     <p className="font-mono text-xs font-bold text-slate-900">{report?.report_number}</p>
-                    <p className="text-[10px] font-bold text-emerald-600">VERIFIED CLINICAL RECORD</p>
+                    <p className="text-[10px] font-bold text-emerald-600">{report?.signed_at ? 'SIGNED CLINICAL RECORD' : 'DRAFT · NOT SIGNED'}</p>
                   </div>
                 </div>
 
@@ -180,7 +179,7 @@ function ReportPdfViewer({ report, onDownloadPdf }) {
                     </p>
                   </div>
                   <div>
-                    <p><strong>Physician:</strong> {report?.content?.patient_info?.referring_physician || 'Dr. Mehta'}</p>
+                    <p><strong>Physician:</strong> {report?.content?.patient_info?.referring_physician || 'Physician not recorded'}</p>
                     <p><strong>Scan Type:</strong> {report?.content?.patient_info?.scan_type}</p>
                     <p><strong>Report Date:</strong> {report?.content?.patient_info?.report_date}</p>
                   </div>
@@ -206,7 +205,7 @@ function ReportPdfViewer({ report, onDownloadPdf }) {
                   </p>
                   <ul className="space-y-1 text-slate-600 pl-2">
                     {report?.content?.imaging_findings?.findings_bullets?.map((b, i) => (
-                      <li key={i}>• {typeof b === 'string' ? b.replace(/^Finding noted\b/i, 'Borderline density irregularity') : b}</li>
+                      <li key={i}>• {typeof b === 'string' ? b : b}</li>
                     ))}
                   </ul>
 
@@ -215,7 +214,7 @@ function ReportPdfViewer({ report, onDownloadPdf }) {
                     <div className="mt-3 grid grid-cols-2 gap-3 max-w-lg">
                       {(report?.image_url || report?.image_path || report?.content?.imaging_findings?.main_image_url) && (
                         <div className="rounded border border-slate-200 bg-slate-950 p-1">
-                          <SecureImage
+                          <img
                             src={
                               report.content?.imaging_findings?.main_image_url ||
                               report.image_url ||
@@ -229,7 +228,7 @@ function ReportPdfViewer({ report, onDownloadPdf }) {
                       )}
                       {(report?.grad_cam_base64 || report?.gradcam_heatmap_b64 || report?.content?.imaging_findings?.grad_cam_base64 || report?.content?.imaging_findings?.gradcam_heatmap_b64) && (
                         <div className="rounded border border-slate-200 bg-slate-950 p-1">
-                          <SecureImage
+                          <img
                             src={(() => {
                               const src = report.grad_cam_base64 || report.gradcam_heatmap_b64 || report.content?.imaging_findings?.grad_cam_base64 || report.content?.imaging_findings?.gradcam_heatmap_b64
                               return src.startsWith('data:') ? src : `data:image/png;base64,${src}`
@@ -322,12 +321,12 @@ function ReportPdfViewer({ report, onDownloadPdf }) {
                 <div className="mt-8 rounded-lg border border-slate-200 bg-slate-50 p-3.5 flex justify-between items-center text-xs">
                   <div>
                     <p className="font-bold text-slate-900">
-                      Digitally Signed by: {report?.signed_by_doctor_name || 'Dr. Mehta'}
+                      Digitally Signed by: {report?.signed_by_doctor_name || 'Physician not recorded'}
                     </p>
                     <p className="text-[11px] text-slate-500">
                       Reg: {report?.signed_by_doctor_reg || 'TNMC123456'} • {report?.signed_by_doctor_specialty || 'Gynecologic Oncology'}
                     </p>
-                    <p className="text-[11px] text-slate-500">{report?.signed_by_doctor_hospital || 'AuraMed General Hospital'}</p>
+                    <p className="text-[11px] text-slate-500">{report?.signed_by_doctor_hospital || 'Facility not recorded'}</p>
                   </div>
                   <div className="text-right">
                     <span className="inline-block rounded-full bg-emerald-100 text-emerald-800 px-2.5 py-0.5 font-bold text-[10px]">

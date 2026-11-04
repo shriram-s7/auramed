@@ -1,3 +1,4 @@
+import { useDraftState } from '../../hooks/useDraftState'
 import React, { useState, useEffect, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
@@ -36,7 +37,7 @@ export default function AdminAuditLogs() {
   })
 
   // Filters
-  const [dateRange, setDateRange] = useState('30days')
+  const [dateRange, setDateRange] = useDraftState('dateRange', '30days')
   const [userTypeFilter, setUserTypeFilter] = useState('all')
   const [actionFilter, setActionFilter] = useState('all')
   const [resourceFilter, setResourceFilter] = useState('all')
@@ -45,8 +46,8 @@ export default function AdminAuditLogs() {
   })
 
   // Pagination & Sorting
-  const [page, setPage] = useState(1)
-  const [pageSize, setPageSize] = useState(10)
+  const [page, setPage] = useDraftState('page', 1)
+  const [pageSize, setPageSize] = useDraftState('pageSize', 10)
   const [sortDesc, setSortDesc] = useState(true)
 
   // Load audit logs

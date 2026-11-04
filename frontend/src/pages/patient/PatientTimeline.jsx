@@ -1,3 +1,4 @@
+import useDataSync from '../../hooks/useDataSync'
 import React, { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -23,7 +24,7 @@ export default function PatientTimeline() {
   const [timelineData, setTimelineData] = useState(null)
   const [dashData, setDashData] = useState(null)
 
-  useEffect(() => {
+  const loadTimeline = () => {
     setLoading(true)
     Promise.all([fetchPatientTimeline(), fetchPatientDashboard()])
       .then(([timeRes, dashRes]) => {
@@ -32,7 +33,9 @@ export default function PatientTimeline() {
       })
       .catch(err => console.error(err))
       .finally(() => setLoading(false))
-  }, [])
+  }
+  useEffect(loadTimeline, [])
+  useDataSync(loadTimeline)
 
   const getDotStyle = color => {
     switch (color) {
@@ -50,6 +53,7 @@ export default function PatientTimeline() {
   }
 
   const getModuleBadge = (badge, color) => {
+    if (color === 'gray') return <span className="text-xs text-slate-500">{badge || 'Not assessed'}</span>
     if (color === 'red' || badge === 'Needs Follow-up') {
       return (
         <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-200">

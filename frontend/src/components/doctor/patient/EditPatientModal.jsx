@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import { useServerDraftState } from '../../../hooks/useDraftState'
 import { X } from 'lucide-react'
 
 function EditPatientModal({ patient, onClose, onSave }) {
-  const [form, setForm] = useState({
+  const [form, setForm, , commitForm] = useServerDraftState('editPatientForm', {
     full_name: patient.full_name || '',
     date_of_birth: patient.date_of_birth || '',
     gender: patient.gender || '',
@@ -12,12 +13,17 @@ function EditPatientModal({ patient, onClose, onSave }) {
     blood_group: patient.blood_group || '',
   })
   const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
 
   async function handleSave() {
     setSaving(true)
     try {
+      setError('')
       await onSave(form)
+      commitForm(form)
       onClose()
+    } catch (err) {
+      setError(err.response?.data?.detail || 'Could not save patient details. Your edits are retained; please try again.')
     } finally {
       setSaving(false)
     }
@@ -37,6 +43,7 @@ function EditPatientModal({ patient, onClose, onSave }) {
         </div>
 
         <div className="mt-4 space-y-3">
+          {error && <p role="alert" className="text-sm text-danger">{error}</p>}
           <div>
             <label className="block text-xs font-medium text-primary/60">Full Name</label>
             <input

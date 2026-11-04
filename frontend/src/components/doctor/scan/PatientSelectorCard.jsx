@@ -29,6 +29,7 @@ function PatientSelectorCard({ patient, onSelect }) {
       <div className="rounded-xl border border-border bg-surface p-3">
         <div className="flex items-center gap-3">
           <InitialsAvatar name={patient.full_name} size={40} />
+          <button type="button" onClick={() => onSelect(null)} className="ml-auto rounded-md border border-border px-3 py-2 text-xs font-semibold text-accent">Change patient</button>
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <p className="truncate text-sm font-semibold text-primary">{patient.full_name}</p>

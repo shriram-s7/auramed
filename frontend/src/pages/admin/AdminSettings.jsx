@@ -1,3 +1,4 @@
+import { useDraftState, useServerDraftState } from '../../hooks/useDraftState'
 import React, { useState, useEffect } from 'react'
 import {
   Activity,
@@ -51,13 +52,13 @@ import {
 } from '../../services/adminService'
 
 export default function AdminSettings() {
-  const [activeTab, setActiveTab] = useState('general') // general | users | security | notifications | compliance | maintenance
+  const [activeTab, setActiveTab] = useDraftState('activeTab', 'general') // general | users | security | notifications | compliance | maintenance
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [toastMessage, setToastMessage] = useState(null)
 
   // Full Settings State
-  const [general, setGeneral] = useState({
+  const [general, setGeneral, hydrateGeneral, commitGeneral] = useServerDraftState('general', {
     platform_name: 'AuraMed',
     platform_version: 'v1.0.0',
     support_email: 'support@auramed.health',
@@ -82,7 +83,7 @@ export default function AdminSettings() {
     },
   })
 
-  const [userMgmt, setUserMgmt] = useState({
+  const [userMgmt, setUserMgmt, hydrateUserMgmt, commitUserMgmt] = useServerDraftState('userMgmt', {
     doctor_registration: {
       auto_approve_doctors: false,
       require_reg_verification: true,
@@ -103,7 +104,7 @@ export default function AdminSettings() {
     },
   })
 
-  const [security, setSecurity] = useState({
+  const [security, setSecurity, hydrateSecurity, commitSecurity] = useServerDraftState('security', {
     password_policy: {
       min_length: 8,
       require_uppercase: true,
@@ -123,7 +124,7 @@ export default function AdminSettings() {
     },
   })
 
-  const [notifications, setNotifications] = useState({
+  const [notifications, setNotifications, hydrateNotifications, commitNotifications] = useServerDraftState('notifications', {
     email_config: {
       smtp_host: 'smtp.auramed.internal',
       smtp_port: 587,
@@ -145,7 +146,7 @@ export default function AdminSettings() {
     },
   })
 
-  const [complianceLegal, setComplianceLegal] = useState({
+  const [complianceLegal, setComplianceLegal, hydrateComplianceLegal, commitComplianceLegal] = useServerDraftState('complianceLegal', {
     privacy_policy: {
       last_updated: 'Sep 01, 2026',
       content: 'AuraMed Healthcare Systems complies with DPDP Act 2023 and global health data protection frameworks. All diagnostic scans are stored with AES-256 encryption at rest and TLS 1.3 in transit.',
@@ -213,11 +214,11 @@ export default function AdminSettings() {
     try {
       const res = await fetchAdminSettings()
       if (res.data) {
-        if (res.data.general) setGeneral(res.data.general)
-        if (res.data.user_management) setUserMgmt(res.data.user_management)
-        if (res.data.security) setSecurity(res.data.security)
-        if (res.data.notifications) setNotifications(res.data.notifications)
-        if (res.data.compliance_legal) setComplianceLegal(res.data.compliance_legal)
+        if (res.data.general) hydrateGeneral(res.data.general)
+        if (res.data.user_management) hydrateUserMgmt(res.data.user_management)
+        if (res.data.security) hydrateSecurity(res.data.security)
+        if (res.data.notifications) hydrateNotifications(res.data.notifications)
+        if (res.data.compliance_legal) hydrateComplianceLegal(res.data.compliance_legal)
         if (res.data.maintenance) setMaintenance(res.data.maintenance)
       }
     } catch (err) {
@@ -241,6 +242,11 @@ export default function AdminSettings() {
       if (activeTab === 'maintenance') payload.maintenance = maintenance
 
       await updateAdminSettings(payload)
+      if (activeTab === 'general') commitGeneral(general)
+      if (activeTab === 'users') commitUserMgmt(userMgmt)
+      if (activeTab === 'security') commitSecurity(security)
+      if (activeTab === 'notifications') commitNotifications(notifications)
+      if (activeTab === 'compliance') commitComplianceLegal(complianceLegal)
       showToast('System configuration saved successfully.')
     } catch (err) {
       console.error('Failed to save settings:', err)
@@ -283,9 +289,9 @@ export default function AdminSettings() {
       const res = await runAdminBackup()
       setMaintenance((prev) => ({
         ...prev,
-        database: { ...prev.database, last_backup: res.data.timestamp },
+        database: { ...prev.database, last_backup: res.data.created_at },
       }))
-      showToast(`Backup created: ${res.data.filename}`)
+      showToast(`Backup created: ${res.data.backup_file}`)
     } catch (err) {
       showToast('Failed to run backup snapshot.', 'error')
     } finally {

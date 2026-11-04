@@ -13,19 +13,31 @@ from app.models.appointment import Appointment
 from app.models.patient_profile import PatientProfile
 from app.models.doctor_profile import DoctorProfile
 from app.models.scan import Scan
-from app.models.referral import Referral
-from app.services.care_workflow import stage_of, transition_referral, sync_linked_referrals
 from app.models.enums import AppointmentStatus
 from app.services.audit import log_action
-from app.services.care_messaging import queue_appointment_messages, invalidate_appointment_messages, clinic_today
+from app.models.appointment_reminder import AppointmentReminder
+from app.services.appointment_reminders import queue_appointment_notice, reminder_summary
 
 router = APIRouter(prefix="/api/doctor/appointments", tags=["appointments"])
 
 
 from sqlalchemy import or_
 
+class ReminderPreferences(BaseModel):
+    channels: list[str] = Field(default_factory=lambda: ['in_app'])
+    lead_days: int = Field(default=1, ge=1, le=30)
+    consent: bool = False
+
+    def validated_channels(self):
+        channels=list(dict.fromkeys(self.channels))
+        if any(ch not in ['in_app', 'sms', 'whatsapp'] for ch in channels):
+            raise HTTPException(status_code=400, detail='Choose portal, SMS or WhatsApp reminders.')
+        if any(ch != 'in_app' for ch in channels) and not self.consent:
+            raise HTTPException(status_code=400, detail='Confirm patient consent for text reminders.')
+        return channels
+
 class ScheduleAppointmentRequest(BaseModel):
-    referral_id: Optional[str] = None
+    reminders: Optional[ReminderPreferences] = None
     patient_id: str
     appointment_type: Optional[str] = None
     type: Optional[str] = None
@@ -66,7 +78,7 @@ def _parse_time(time_val: Any) -> Optional[time]:
         parts = str(time_val).strip().split(":")
         return time(int(parts[0]), int(parts[1]))
     except Exception:
-        raise HTTPException(422, 'Provide a valid appointment time in HH:MM format')
+        return time(10, 0)
 
 
 def _format_appointment(a: Appointment, doctor: DoctorProfile) -> dict[str, Any]:
@@ -80,14 +92,16 @@ def _format_appointment(a: Appointment, doctor: DoctorProfile) -> dict[str, Any]
     appt_type = a.appointment_type or "consultation"
 
     return {
+        "reminders": reminder_summary(a),
         "id": str(a.id),
         "patient_id": str(a.patient_id),
         "doctor_id": str(a.doctor_id),
         "scan_id": str(a.scan_id) if a.scan_id else None,
         "patient_name": patient.full_name if patient else "Patient",
-        "patient_code": patient.patient_code if patient else "â€”",
+        "patient_code": patient.patient_code if patient else "—",
         "risk_level": r_level,
         "module": mod,
+        "pending_request": next((request.as_dict() for request in a.change_requests if request.status == "pending"), None),
         "appointment_type": appt_type,
         "type": appt_type,
         "scheduled_date": date_str,
@@ -115,6 +129,7 @@ def schedule_appointment(
     except ValueError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invalid patient ID")
 
+    reminder_channels = payload.reminders.validated_channels() if payload.reminders else ["in_app"]
     # 1. Validate Patient
     patient = db.query(PatientProfile).filter(PatientProfile.id == pid).first()
     if not patient:
@@ -132,11 +147,13 @@ def schedule_appointment(
         patient.created_by_doctor_id = doctor.id
         db.commit()
 
+    if any(ch != 'in_app' for ch in reminder_channels) and not patient.phone:
+        raise HTTPException(status_code=400, detail='Add a patient phone number before enabling text reminders.')
     # 2. Date & Time parsing
     target_date = payload.date or payload.scheduled_date
     if not target_date:
-        target_date = clinic_today()
-    if target_date < clinic_today():
+        target_date = date.today()
+    if target_date < date.today():
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Scheduled date must be today or in the future"
@@ -144,8 +161,6 @@ def schedule_appointment(
 
     target_time = _parse_time(payload.time or payload.scheduled_time) or time(10, 0)
     target_type = payload.type or payload.appointment_type or "consultation"
-    if target_type == 'Screening recall' and (not payload.notes or len(payload.notes.strip()) < 3):
-        raise HTTPException(422, 'Record the clinician rationale for this recall date')
 
     # 3. Validate No conflicting appointment for same patient same date
     conflict = db.query(Appointment).filter(
@@ -159,29 +174,16 @@ def schedule_appointment(
             detail=f"An appointment is already scheduled for this patient on {target_date}"
         )
 
-    linked_referral = None
-    if payload.referral_id:
-        try:
-            rid = uuid.UUID(payload.referral_id)
-        except ValueError:
-            raise HTTPException(422, "Invalid referral ID")
-        linked_referral = db.query(Referral).filter(Referral.id == rid,
-            Referral.from_doctor_id == doctor.id, Referral.patient_id == pid).first()
-        if not linked_referral:
-            raise HTTPException(404, "Referral not found for this patient")
-        if stage_of(linked_referral) != "contacted":
-            raise HTTPException(422, "Record patient contact before booking the referral visit")
-
     # Parse scan_id if present
     parsed_scan_id = None
     if payload.scan_id:
         try:
             parsed_scan_id = uuid.UUID(payload.scan_id)
         except ValueError:
-            raise HTTPException(422, "Invalid scan ID")
-        if not db.query(Scan).filter(Scan.id == parsed_scan_id, Scan.patient_id == pid,
-                                     Scan.doctor_id == doctor.id).first():
-            raise HTTPException(404, "Scan not found for this patient")
+            raise HTTPException(status_code=400, detail="Invalid scan ID")
+        linked_scan = db.query(Scan).filter(Scan.id == parsed_scan_id, Scan.patient_id == pid, Scan.doctor_id == doctor.id).first()
+        if not linked_scan:
+            raise HTTPException(status_code=403, detail="This scan does not belong to the selected patient and doctor.")
 
     appt = Appointment(
         patient_id=pid,
@@ -197,11 +199,9 @@ def schedule_appointment(
     )
     db.add(appt)
     db.flush()
-    if linked_referral:
-        transition_referral(linked_referral, "scheduled",
-            f"Care team booked visit for {target_date} at {target_time:%H:%M}.", doctor.id, target_date)
-        linked_referral.attachments = {**linked_referral.attachments, "care_appointment_id": str(appt.id)}
-    queue_appointment_messages(db, appt, "scheduled")
+    appt.reminder_plan = AppointmentReminder(channels=reminder_channels, lead_days=payload.reminders.lead_days if payload.reminders else 1, consent=payload.reminders.consent if payload.reminders else False)
+    queue_appointment_notice(db, appt, confirmation=True)
+    db.commit()
     db.refresh(appt)
 
     # Audit log
@@ -220,7 +220,7 @@ def schedule_appointment(
             "appointment_type": target_type,
             "ai_recommended": payload.ai_recommended,
             "notification_queued": True,
-            "reminder_channel": "sms_and_portal",
+            "reminder_channels": reminder_channels,
         },
     )
 
@@ -234,8 +234,8 @@ def get_appointment_calendar(
     db: Session = Depends(get_db),
     doctor: DoctorProfile = Depends(get_current_doctor_profile),
 ):
-    target_year = year or clinic_today().year
-    target_month = month or clinic_today().month
+    target_year = year or date.today().year
+    target_month = month or date.today().month
 
     appts = (
         db.query(Appointment)
@@ -258,6 +258,7 @@ def get_appointment_calendar(
 @router.get("")
 def list_appointments(
     module: Optional[str] = None,
+    scan_id: Optional[str] = None,
     status: Optional[str] = None,
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
@@ -270,9 +271,14 @@ def list_appointments(
     effective_limit = limit if limit is not None else page_size
 
     query = db.query(Appointment).filter(Appointment.doctor_id == doctor.id)
+    if scan_id:
+        try:
+            query = query.filter(Appointment.scan_id == uuid.UUID(scan_id))
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid scan ID.")
     all_appts = query.order_by(Appointment.scheduled_date.asc(), Appointment.scheduled_time.asc()).all()
 
-    today = clinic_today()
+    today = date.today()
     next_7_days = today + timedelta(days=7)
 
     # Compute high-level summary metrics
@@ -291,7 +297,7 @@ def list_appointments(
         if is_high:
             high_priority_count += 1
 
-        if a.status == AppointmentStatus.scheduled:
+        if a.status in (AppointmentStatus.scheduled, AppointmentStatus.rescheduled):
             if a.scheduled_date >= today:
                 upcoming_count += 1
             if a.scheduled_date < today:
@@ -306,7 +312,7 @@ def list_appointments(
         "overdue_count": overdue_count,
         "completed_this_month_count": completed_this_month_count,
         # backward compatibility keys
-        "upcoming_7_days": sum(1 for a in all_appts if a.status == AppointmentStatus.scheduled and today <= a.scheduled_date <= next_7_days),
+        "upcoming_7_days": sum(1 for a in all_appts if a.status in (AppointmentStatus.scheduled, AppointmentStatus.rescheduled) and today <= a.scheduled_date <= next_7_days),
         "high_priority": high_priority_count,
         "overdue": overdue_count,
         "completed_this_month": completed_this_month_count,
@@ -389,20 +395,6 @@ def patch_appointment(
         )
 
     old_date = appt.scheduled_date
-    old_time = appt.scheduled_time
-    if appt.status in (AppointmentStatus.completed, AppointmentStatus.cancelled):
-        raise HTTPException(422, 'This appointment is closed; create a new visit instead')
-    if payload.status and payload.status.lower() not in {s.value for s in AppointmentStatus}:
-        raise HTTPException(422, "Invalid appointment status")
-    proposed_date = payload.date or payload.scheduled_date
-    if proposed_date and proposed_date < clinic_today():
-        raise HTTPException(422, "Choose today or a future date")
-    if proposed_date and proposed_date != old_date:
-        conflict = db.query(Appointment).filter(Appointment.patient_id == appt.patient_id,
-            Appointment.id != appt.id, Appointment.scheduled_date == proposed_date,
-            Appointment.status != AppointmentStatus.cancelled).first()
-        if conflict:
-            raise HTTPException(409, "An appointment already exists on that date")
     is_rescheduling = False
     is_cancelling = False
 
@@ -436,31 +428,20 @@ def patch_appointment(
     target_type = payload.type or payload.appointment_type
     if target_type:
         appt.appointment_type = target_type
-    is_rescheduling = is_rescheduling or old_time != appt.scheduled_time or bool(payload.location and payload.location != appt.location)
 
     if payload.location:
         appt.location = payload.location
 
-    if is_rescheduling and not is_cancelling:
-        appt.status = AppointmentStatus.rescheduled
-        appt.updated_at = datetime.now(_dt.timezone.utc)
-
     if payload.notes and not is_cancelling:
         appt.notes = payload.notes
 
-    sync_linked_referrals(db, appt, doctor.id)
-    db.flush()
-
-    if is_cancelling or is_rescheduling:
-        invalidate_appointment_messages(db, appt.id)
+    if target_date or target_time_raw or is_cancelling:
         appt.reminder_sent = False
-        queue_appointment_messages(db, appt, "cancelled" if is_cancelling else "rescheduled")
-    elif appt.status in (AppointmentStatus.completed, AppointmentStatus.no_show):
-        invalidate_appointment_messages(db, appt.id)
-        db.commit()
-
-    else:
-        db.commit()
+        from app.models.notification import Notification
+        db.query(Notification).filter(Notification.related_resource_type == 'appointment', Notification.related_resource_id == str(appt.id), Notification.delivery_status.in_(['pending','failed'])).update({'delivery_status':'cancelled'})
+        for change in appt.change_requests:
+            if change.status == 'pending': change.status = 'cancelled' if is_cancelling else 'confirmed'
+    db.commit()
     db.refresh(appt)
 
     if is_cancelling:
@@ -537,14 +518,10 @@ def complete_appointment(
             detail="Access denied. You do not have permission to modify this appointment."
         )
 
-    if appt.status in (AppointmentStatus.completed, AppointmentStatus.cancelled):
-        raise HTTPException(422, 'This appointment is already closed')
     appt.status = AppointmentStatus.completed
-    invalidate_appointment_messages(db, appt.id)
     if payload and payload.completion_notes:
         appt.notes = f"{appt.notes or ''}\n[Completion Notes]: {payload.completion_notes}".strip()
 
-    sync_linked_referrals(db, appt, doctor.id)
     db.commit()
     db.refresh(appt)
 
@@ -594,13 +571,8 @@ def cancel_appointment_endpoint(
             detail="Access denied. You do not have permission to cancel this appointment."
         )
 
-    if appt.status in (AppointmentStatus.completed, AppointmentStatus.cancelled):
-        raise HTTPException(422, 'This appointment is already closed')
     appt.status = AppointmentStatus.cancelled
-    sync_linked_referrals(db, appt, doctor.id)
-    invalidate_appointment_messages(db, appt.id)
-    db.flush()
-    queue_appointment_messages(db, appt, "cancelled")
+    db.commit()
     db.refresh(appt)
 
     log_action(
@@ -613,3 +585,25 @@ def cancel_appointment_endpoint(
         details={"status": "cancelled"},
     )
     return {"message": "Appointment cancelled successfully", "appointment": _format_appointment(appt, doctor)}
+
+
+@router.put('/{appointment_id}/reminders')
+def update_reminders(appointment_id: str, payload: ReminderPreferences, db: Session = Depends(get_db), doctor: DoctorProfile = Depends(get_current_doctor_profile)):
+    try: aid=uuid.UUID(appointment_id)
+    except ValueError: raise HTTPException(status_code=404, detail='Appointment not found')
+    appt=db.query(Appointment).filter(Appointment.id==aid, Appointment.doctor_id==doctor.id).first()
+    if not appt: raise HTTPException(status_code=404, detail='Appointment not found')
+    channels=payload.validated_channels()
+    if any(ch!='in_app' for ch in channels) and not appt.patient.phone:
+        raise HTTPException(status_code=400, detail='Add a patient phone number before enabling text reminders.')
+    if appt.reminder_plan and appt.reminder_plan.channels==channels and appt.reminder_plan.lead_days==payload.lead_days and appt.reminder_plan.consent==payload.consent:
+        return _format_appointment(appt, doctor)
+    if not appt.reminder_plan: appt.reminder_plan=AppointmentReminder()
+    appt.reminder_plan.channels=channels
+    appt.reminder_plan.lead_days=payload.lead_days
+    appt.reminder_plan.consent=payload.consent
+    from app.models.notification import Notification
+    db.query(Notification).filter(Notification.related_resource_type=='appointment', Notification.related_resource_id==str(appt.id), Notification.delivery_status.in_(['pending','failed'])).update({'delivery_status':'cancelled'})
+    appt.reminder_sent=False
+    db.commit()
+    return _format_appointment(appt, doctor)

@@ -1,5 +1,6 @@
+import { referralPath } from '../../../utils/workflow'
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import {
   AlertOctagon,
   ArrowRight,
@@ -14,6 +15,7 @@ import ScheduleFollowupModal from './ScheduleFollowupModal'
 
 function NextStepsSection({ result, onToggleUrgent, sectionRef }) {
   const navigate = useNavigate()
+  const location = useLocation()
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false)
   const [togglingUrgent, setTogglingUrgent] = useState(false)
 
@@ -28,7 +30,7 @@ function NextStepsSection({ result, onToggleUrgent, sectionRef }) {
   }
 
   const handleReferSpecialist = () => {
-    navigate(`/doctor/referrals?patientId=${patient?.id}&scanId=${scanId}`)
+    navigate(referralPath(patient?.id, scanId, location.pathname + location.search))
   }
 
   const handleToggleUrgentClick = async () => {

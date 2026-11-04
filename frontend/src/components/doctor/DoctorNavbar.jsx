@@ -1,3 +1,5 @@
+import NotificationBell from '../common/NotificationBell'
+import GlobalSearch from '../common/GlobalSearch'
 import { useState } from 'react'
 import { Bell, ChevronDown, LogOut, Menu, Search, Settings } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -38,55 +40,12 @@ export default function DoctorNavbar({
           <Menu size={20} />
         </button>
 
-        <Link to="/doctor/patients" className="text-sm font-semibold text-teal-800">Find a patient →</Link>
+        <GlobalSearch />
       </div>
 
       {/* Right section: Notifications & Profile */}
       <div className="flex items-center gap-3 sm:gap-4">
-        {/* Notifications */}
-        <div className="relative">
-          <button
-            type="button"
-            onClick={() => {
-              setBellOpen((v) => !v)
-              setProfileOpen(false)
-            }}
-            className="relative rounded-lg p-2 text-primary/70 hover:bg-background hover:text-primary transition focus:outline-none"
-            aria-label="Notifications"
-          >
-            <Bell size={20} />
-            {notificationCount > 0 && (
-              <span className="absolute 1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-danger px-1 text-[10px] font-bold text-white shadow-xs">
-                {notificationCount > 9 ? '9+' : notificationCount}
-              </span>
-            )}
-          </button>
-          {bellOpen && (
-            <div className="absolute right-0 z-30 mt-2 w-80 rounded-xl border border-border bg-surface p-2 shadow-xl animate-in fade-in zoom-in-95 duration-100">
-              <div className="flex items-center justify-between px-2 py-1.5 border-b border-border/50">
-                <p className="text-xs font-semibold text-primary">Notifications</p>
-                <span className="text-[10px] font-medium text-primary/50">{notifications.length} unread</span>
-              </div>
-              {notifications.length === 0 ? (
-                <p className="px-2 py-6 text-center text-xs text-primary/50">No notifications yet</p>
-              ) : (
-                <ul className="max-h-72 space-y-1 overflow-y-auto py-1">
-                  {notifications.map((n) => (
-                    <li
-                      key={n.id}
-                      className="rounded-lg p-2 text-xs hover:bg-background transition text-primary"
-                    >
-                      <p className="font-medium">{n.message}</p>
-                      <p className="text-[10px] text-primary/40 mt-0.5">
-                        {n.created_at ? new Date(n.created_at).toLocaleString() : 'Just now'}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-        </div>
+        <NotificationBell />
 
         {/* Doctor Profile Menu */}
         <div className="relative">
@@ -98,13 +57,13 @@ export default function DoctorNavbar({
             }}
             className="flex items-center gap-2.5 rounded-lg py-1 pl-1.5 pr-2.5 hover:bg-background transition focus:outline-none"
           >
-            <InitialsAvatar name={doctor?.full_name || 'Clinician'} size={32} />
+            <InitialsAvatar name={doctor?.full_name || 'Doctor'} size={32} />
             <div className="hidden text-left sm:block">
               <p className="text-xs font-bold text-primary leading-tight">
-                {doctor?.full_name || 'Clinician'}
+                {doctor?.full_name || 'Doctor'}
               </p>
               <p className="text-[10px] text-primary/50 leading-tight">
-                {doctor?.registration_number || 'Profile loading'}
+                {doctor?.registration_number || '—'}
               </p>
             </div>
             <ChevronDown size={14} className="text-primary/40 hidden sm:block" />
@@ -112,8 +71,8 @@ export default function DoctorNavbar({
           {profileOpen && (
             <div className="absolute right-0 z-30 mt-2 w-48 rounded-xl border border-border bg-surface p-1 shadow-xl animate-in fade-in zoom-in-95 duration-100">
               <div className="px-3 py-2 border-b border-border/50 sm:hidden">
-                <p className="text-xs font-bold text-primary">{doctor?.full_name || 'Clinician'}</p>
-                <p className="text-[10px] text-primary/50">{doctor?.registration_number || 'Profile loading'}</p>
+                <p className="text-xs font-bold text-primary">{doctor?.full_name || 'Doctor'}</p>
+                <p className="text-[10px] text-primary/50">{doctor?.registration_number || '—'}</p>
               </div>
               <Link
                 to="/doctor/settings"

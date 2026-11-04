@@ -17,7 +17,68 @@ from app.services.audit import log_action
 
 router = APIRouter(prefix="/api/doctor/referrals", tags=["referrals"])
 
-SPECIALISTS_CATALOG = []  # No verified specialist directory is connected.
+SPECIALISTS_CATALOG = [
+    {
+        "id": "spec-1",
+        "name": "Dr. Kavitha Suresh",
+        "specialty": "Surgical Oncology",
+        "hospital": "AuraMed Regional Cancer Institute",
+        "department": "Breast & Endocrine Surgery",
+        "next_available": "Tomorrow, 10:30 AM",
+        "phone": "+91-98765-01001",
+        "email": "kavitha.suresh@auramed.org",
+        "rating": "4.9 (120+ reviews)",
+        "bio": "Fellow of Royal College of Surgeons, specialized in oncoplastic breast preservation and sentinel node biopsy.",
+    },
+    {
+        "id": "spec-2",
+        "name": "Dr. Rajesh Raman",
+        "specialty": "Gynecologic Oncology",
+        "hospital": "Apollo Speciality Cancer Center",
+        "department": "Gynecologic Oncology & Colposcopy",
+        "next_available": "In 3 days (Thursday)",
+        "phone": "+91-98765-01002",
+        "email": "rajesh.raman@apollocancer.org",
+        "rating": "4.8 (95 reviews)",
+        "bio": "Board-certified Gynecologic Oncologist with 16 years experience in CIN dysplasia management and LEEP conization.",
+    },
+    {
+        "id": "spec-3",
+        "name": "Dr. Ananya Sen",
+        "specialty": "Diagnostic Radiology",
+        "hospital": "AuraMed Advanced Imaging Center",
+        "department": "Women's Diagnostic Imaging",
+        "next_available": "Today, 4:00 PM",
+        "phone": "+91-98765-01003",
+        "email": "ananya.sen@auramed.org",
+        "rating": "5.0 (180 reviews)",
+        "bio": "Senior Consultant Radiologist specialized in contrast-enhanced mammography and ultrasound-guided biopsy procedures.",
+    },
+    {
+        "id": "spec-4",
+        "name": "Dr. Arvind Menon",
+        "specialty": "Endocrinology & Reproductive Medicine",
+        "hospital": "Metro Fertility & Endocrine Institute",
+        "department": "Reproductive Endocrinology",
+        "next_available": "In 2 days",
+        "phone": "+91-98765-01004",
+        "email": "arvind.menon@metroendocrine.com",
+        "rating": "4.9 (88 reviews)",
+        "bio": "Specialist in metabolic PCOS phenotypes, insulin-resistance reversal, and ovulation induction protocols.",
+    },
+    {
+        "id": "spec-5",
+        "name": "Dr. Preethi Nambiar",
+        "specialty": "General Surgery",
+        "hospital": "AuraMed General Hospital",
+        "department": "Surgical Care Unit",
+        "next_available": "Tomorrow, 2:00 PM",
+        "phone": "+91-98765-01005",
+        "email": "preethi.nambiar@auramed.org",
+        "rating": "4.7 (75 reviews)",
+        "bio": "Experienced consultant general surgeon specializing in soft tissue biopsies and benign lesion excision.",
+    },
+]
 
 
 class ReferralAttachments(BaseModel):
@@ -29,6 +90,7 @@ class ReferralAttachments(BaseModel):
 
 class CreateReferralRequest(BaseModel):
     patient_id: str
+    scan_id: Optional[str] = None
     specialty: str
     reason: str
     priority: str = "urgent"  # routine, urgent, emergency
@@ -68,7 +130,7 @@ def _format_referral(r: Referral) -> dict[str, Any]:
         "referral_id": str(r.id),
         "patient_id": str(r.patient_id),
         "patient_name": p.full_name if p else "Patient",
-        "patient_code": p.patient_code if p else "â€”",
+        "patient_code": p.patient_code if p else "—",
         "from_doctor_id": str(r.from_doctor_id),
         "to_specialist": s_name or "Specialist",
         "specialist_name": s_name,
@@ -94,6 +156,7 @@ def list_specialists():
 @router.get("/patient-context/{patient_id}")
 def get_patient_referral_context(
     patient_id: str,
+    scan_id: Optional[uuid.UUID] = None,
     db: Session = Depends(get_db),
     doctor: DoctorProfile = Depends(get_current_doctor_profile),
 ):
@@ -106,8 +169,13 @@ def get_patient_referral_context(
     if not patient:
         raise HTTPException(status_code=404, detail="Patient not found")
 
-    scan = db.query(Scan).filter(Scan.patient_id == pid).order_by(Scan.created_at.desc()).first()
-    report = db.query(Report).filter(Report.patient_id == pid).order_by(Report.created_at.desc()).first()
+    scans = db.query(Scan).filter(Scan.patient_id == pid, Scan.doctor_id == doctor.id)
+    if scan_id:
+        scans = scans.filter(Scan.id == scan_id)
+    scan = scans.order_by(Scan.created_at.desc()).first()
+    if scan_id and not scan:
+        raise HTTPException(status_code=404, detail="Examination not found for this patient")
+    report = db.query(Report).filter(Report.scan_id == scan.id).order_by(Report.created_at.desc()).first() if scan else None
 
     today = date.today()
     dob = patient.date_of_birth
@@ -115,7 +183,7 @@ def get_patient_referral_context(
 
     risk = scan.risk_level.value if (scan and scan.risk_level) else "low"
     mod = scan.module.value if (scan and hasattr(scan.module, "value")) else "breast"
-    default_reason = f"Multimodal analysis classified case as {risk.upper()} risk for {mod}. Recommended for specialist evaluation and biopsy / clinical correlation."
+    default_reason = f"Multimodal analysis classified case as {risk.upper()} risk for {mod}. Review the indication and urgency for specialist evaluation."
 
     return {
         "patient_id": str(patient.id),
@@ -123,7 +191,7 @@ def get_patient_referral_context(
         "patient_code": patient.patient_code,
         "age": age,
         "gender": patient.gender or "Female",
-        "phone": patient.phone or "+91-9876543210",
+        "phone": patient.phone,
         "module": mod,
         "risk_level": risk,
         "last_scan_date": str(scan.scan_date) if scan and scan.scan_date else str(today),
@@ -168,17 +236,20 @@ def create_referral(
                 break
 
     att = dict(payload.attachments or {})
-    source_id = att.get("source_scan_id")
-    if source_id:
+    linked_scan = payload.scan_id or att.get("scan_id")
+    if linked_scan:
         try:
-            source_uuid = uuid.UUID(source_id)
-        except (ValueError, TypeError):
-            raise HTTPException(422, "Invalid source scan")
-        source = db.query(Scan).filter(Scan.id == source_uuid, Scan.doctor_id == doctor.id,
-                                     Scan.patient_id == pid).first()
-        if not source:
-            raise HTTPException(404, "Source scan not found for this patient")
-
+            sid = uuid.UUID(linked_scan)
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Invalid examination ID")
+        scan = db.query(Scan).filter(Scan.id == sid, Scan.patient_id == pid, Scan.doctor_id == doctor.id).first()
+        if not scan:
+            raise HTTPException(status_code=404, detail="Examination not found for this patient")
+        att["scan_id"] = str(scan.id)
+        if att.get("report_id"):
+            linked_report = db.query(Report).filter(Report.scan_id == scan.id).first()
+            if not linked_report or str(linked_report.id) != att["report_id"]:
+                raise HTTPException(status_code=422, detail="Report does not belong to this examination")
     if payload.specialist_id:
         att["specialist_id"] = payload.specialist_id
     if payload.specialist_name:
@@ -196,7 +267,7 @@ def create_referral(
         reason=payload.reason,
         priority=prio_enum,
         attachments=att,
-        status="referred",
+        status="pending",
         notes=notes_text,
     )
     db.add(referral)
@@ -216,7 +287,7 @@ def create_referral(
             "to_specialist": spec_target,
             "specialty": payload.specialty,
             "priority": payload.priority,
-            "internal_notification": bool(payload.specialist_id),
+            "internal_notification": False,
         },
     )
 
@@ -254,10 +325,7 @@ def update_referral(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Referral not found")
 
     if payload.status:
-        from app.services.care_workflow import transition_referral
-        mapped = {"sent": "referred", "accepted": "contacted", "completed": "seen"}.get(payload.status, payload.status)
-        transition_referral(referral, mapped, payload.notes or payload.response_notes or payload.specialist_response_notes,
-                            doctor.id)
+        referral.status = payload.status
 
     resp_note = payload.response_notes or payload.specialist_response_notes
     if resp_note:

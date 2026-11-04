@@ -1,3 +1,5 @@
+import useDataSync from '../../hooks/useDataSync'
+import { useDraftState } from '../../hooks/useDraftState'
 import React, { useState, useEffect, useMemo } from 'react'
 import {
   FileText,
@@ -13,10 +15,11 @@ import AdminLayout from '../../components/admin/AdminLayout'
 import { fetchAdminReports } from '../../services/adminService'
 
 export default function AdminReports() {
+  useDataSync(() => loadReports())
   const [loading, setLoading] = useState(true)
   const [reports, setReports] = useState([])
-  const [statusFilter, setStatusFilter] = useState('all')
-  const [searchQuery, setSearchQuery] = useState('')
+  const [statusFilter, setStatusFilter] = useDraftState('statusFilter', 'all')
+  const [searchQuery, setSearchQuery] = useDraftState('searchQuery', '')
   const [toastMessage, setToastMessage] = useState(null)
 
   const showToast = (text, type = 'success') => {

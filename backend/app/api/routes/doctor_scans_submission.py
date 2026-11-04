@@ -20,6 +20,7 @@ from app.ml.confidence import compute_confidence
 from app.ml.reasoning import generate_breast_reasoning, generate_cervical_reasoning, generate_pcos_reasoning
 from app.schemas.scan_results import ScanResultsResponse, ScanResultPatient, ImageFinding, ClinicalContribution, FusionWeights
 from app.services.audit import log_action
+from app.services.image_quality import assess_image_set
 
 router = APIRouter(prefix="/api/doctor/scan", tags=["doctor-scans"])
 
@@ -65,6 +66,27 @@ def _process_scan_submission(
     mod_str = module_name.lower().strip()
     if mod_str not in {"breast", "cervical", "pcos"}:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid module: {module_name}")
+
+    assessed_image_quality = "adequate"
+    if file_bytes:
+        view_values = raw_inputs.get("image_views", raw_inputs.get("mammogram_views", []))
+        if isinstance(view_values, str):
+            try:
+                import json
+                decoded_views = json.loads(view_values)
+                view_values = decoded_views if isinstance(decoded_views, list) else [view_values]
+            except ValueError:
+                view_values = [part.strip() for part in view_values.split(",") if part.strip()]
+        if not isinstance(view_values, list):
+            view_values = []
+        quality_result = assess_image_set(mod_str, [(file_name or "uploaded image", file_bytes)], view_values)
+        if quality_result["quality"] == "poor":
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Retake recommended: " + " ".join(quality_result["reasons"]),
+            )
+        inputs["image_quality"] = "adequate"
+        assessed_image_quality = quality_result["quality"]
 
     # Prepare default clinical inputs if minimal/empty
     inputs = dict(raw_inputs or {})
@@ -131,7 +153,7 @@ def _process_scan_submission(
         formula_result=formula_res,
         fusion_result=fusion_res,
         clinical_inputs=inputs,
-        image_quality="good",
+        image_quality=assessed_image_quality,
     )
 
     # Save image if provided

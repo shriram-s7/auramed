@@ -1,28 +1,40 @@
 import api from './api'
 
-export function analyzeScan({ module, patientId, clinicalInputs, imageQuality, image, scanId, additionalImages = [] }) {
+function appendImages(formData, image, additionalImages, imageViews) {
+  if (image) formData.append('image', image)
+  for (const extra of additionalImages) formData.append('additional_images', extra)
+  formData.append('image_views', JSON.stringify(imageViews || []))
+}
+
+export function checkScanQuality({ module, image, additionalImages = [], imageViews = [] }) {
   const formData = new FormData()
-  if (scanId) formData.append('scan_id', scanId)
   formData.append('module', module)
+  appendImages(formData, image, additionalImages, imageViews)
+  return api.post('/doctor/scans/quality-check', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+}
+
+export function analyzeScan({ draftId, module, patientId, clinicalInputs, imageQuality, image, additionalImages = [], imageViews = [] }) {
+  const formData = new FormData()
+  formData.append('module', module)
+  if (draftId) formData.append('draft_id', draftId)
   formData.append('patient_id', patientId)
   formData.append('clinical_inputs', JSON.stringify(clinicalInputs))
   if (imageQuality) formData.append('image_quality', imageQuality)
-  formData.append('image', image)
-  for (const extra of additionalImages) {
-    formData.append('additional_images', extra)
-  }
+  appendImages(formData, image, additionalImages, imageViews)
   return api.post('/doctor/scans/analyze', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
   })
 }
 
-export function saveScanDraft({ module, patientId, clinicalInputs, scanDate, scanId }) {
+export function saveScanDraft({ scanId, module, patientId, clinicalInputs, scanDate }) {
   return api.post('/doctor/scans/draft', {
     module,
+    scan_id: scanId || undefined,
     patient_id: patientId,
     clinical_inputs: clinicalInputs,
     scan_date: scanDate || undefined,
-    scan_id: scanId || undefined,
   })
 }
 

@@ -196,7 +196,7 @@ def notify_patient_report_shared(
 
         # 2. Email Notification if enabled
         # Default is True unless explicitly turned off
-        email_enabled = consent.get("email_notifications", False) if isinstance(consent, dict) else True
+        email_enabled = consent.get("email_notifications", True) if isinstance(consent, dict) else True
         if email_enabled is not False:
             email_notif = create_notification(
                 recipient_user_id=user_id,
@@ -219,16 +219,22 @@ def notify_patient_report_shared(
     return notifications
 
 
-def notify_patient_appointment_reminder(patient_id, appointment_id, db=None):
+def notify_patient_appointment_reminder(
+    patient_id: Any,
+    appointment_id: Any,
+    db: Optional[Session] = None,
+) -> list[Notification]:
     from app.models.appointment import Appointment
-    from app.services.care_messaging import queue_appointment_messages
+    from app.services.appointment_reminders import queue_appointment_notice
     session, should_close = _resolve_session(db)
     try:
-        appt = session.get(Appointment, uuid.UUID(str(appointment_id)))
-        return queue_appointment_messages(session, appt) if appt else []
+        appt=session.query(Appointment).filter(Appointment.id==uuid.UUID(str(appointment_id)), Appointment.patient_id==uuid.UUID(str(patient_id))).first()
+        if not appt: return []
+        notices=queue_appointment_notice(session, appt)
+        session.commit()
+        return notices
     finally:
-        if should_close:
-            session.close()
+        if should_close: session.close()
 
 
 def notify_doctor_verification_approved(
@@ -404,45 +410,231 @@ from apscheduler.triggers.interval import IntervalTrigger
 scheduler = AsyncIOScheduler()
 
 
-def process_pending_notifications(db=None):
-    from app.services.care_messaging import process_outbox
+def process_pending_notifications(db: Optional[Session] = None) -> list[Notification]:
+    """
+    Checks for pending email/SMS notification records and delivers them.
+    Emails are sent via EmailService with clinical HTML templates or logged in dev mode.
+    Handles retries up to 3 times before marking as permanently_failed.
+    """
     session, should_close = _resolve_session(db)
+    processed = []
+    email_service = EmailService()
+
     try:
-        return process_outbox(session)
+        pending_items = (
+            session.query(Notification)
+            .filter(
+                Notification.delivery_status == "pending",
+                Notification.delivery_method.in_(["email", "sms", "whatsapp"]),
+            )
+            .all()
+        )
+        for item in pending_items:
+            appt = None
+            if item.related_resource_type == 'appointment':
+                from app.models.appointment import Appointment
+                from app.models.enums import AppointmentStatus
+                from app.services.appointment_reminders import appointment_message
+                appt=session.query(Appointment).filter(Appointment.id==uuid.UUID(item.related_resource_id)).first()
+                if not appt or appt.status not in [AppointmentStatus.scheduled, AppointmentStatus.rescheduled]:
+                    item.delivery_status='cancelled'
+                    continue
+                if item.notification_type == 'APPOINTMENT_REMINDER':
+                    plan=appt.reminder_plan
+                    if not plan or item.delivery_method not in plan.channels or not plan.consent:
+                        item.delivery_status='cancelled'
+                        continue
+                item.message=appointment_message(appt)
+            log_line = (
+                f"[NOTIFICATION DELIVERY] [{item.delivery_method.upper()}] "
+                f"ID: {item.id} | Recipient User ID: {item.recipient_user_id} ({item.recipient_type}) | "
+                f"Type: {item.notification_type} | Title: '{item.title}' | "
+                f"Message: '{item.message}' | Resource: {item.related_resource_type}:{item.related_resource_id}"
+            )
+            print(log_line)
+            logger.info(log_line)
+
+            if item.delivery_method == "email":
+                user = session.query(User).filter(User.id == item.recipient_user_id).first()
+                if not user or not user.email:
+                    logger.warning("Recipient user or email missing for notification %s", item.id)
+                    item.delivery_status = "permanently_failed"
+                    continue
+
+                # Resolve recipient profile for personalization
+                patient_name = "Valued Patient"
+                doctor_name = "Attending Physician"
+                if item.recipient_type == "patient":
+                    pat = session.query(PatientProfile).filter(PatientProfile.user_id == item.recipient_user_id).first()
+                    if pat and pat.full_name:
+                        patient_name = pat.full_name
+                elif item.recipient_type == "doctor":
+                    doc = session.query(DoctorProfile).filter(DoctorProfile.user_id == item.recipient_user_id).first()
+                    if doc and doc.full_name:
+                        doctor_name = doc.full_name
+
+                # Select appropriate template
+                ntype = (item.notification_type or "").upper()
+                if ntype == "REPORT_SHARED":
+                    rep_date = item.created_at.strftime("%Y-%m-%d") if item.created_at else datetime.utcnow().strftime("%Y-%m-%d")
+                    html_content = report_shared_email(
+                        patient_name=patient_name,
+                        doctor_name=doctor_name,
+                        module="Screening",
+                        report_date=rep_date,
+                        portal_url=settings.patient_portal_url,
+                    )
+                elif ntype == "APPOINTMENT_REMINDER" and appt:
+                    html_content = appointment_reminder_email(patient_name=patient_name,
+                        appointment_type=appt.appointment_type or 'Consultation', doctor_name=appt.doctor.full_name,
+                        appointment_date=str(appt.scheduled_date), appointment_time=str(appt.scheduled_time or ''), location=appt.location or '')
+                elif ntype == "DOCTOR_VERIFICATION_APPROVED":
+                    html_content = doctor_verified_email(
+                        doctor_name=doctor_name,
+                        login_url=f"{settings.cors_origins.split(',')[0]}/login",
+                    )
+                elif ntype == "DOCTOR_VERIFICATION_REJECTED":
+                    reason_clean = item.message.split("Reason:")[-1].strip() if "Reason:" in item.message else item.message
+                    html_content = doctor_rejected_email(
+                        doctor_name=doctor_name,
+                        reason=reason_clean,
+                    )
+                elif ntype == "DATA_DELETION_OUTCOME":
+                    html_content = deletion_approved_email(patient_name=patient_name)
+                else:
+                    html_content = (
+                        f"<html><body><h2>{item.title}</h2><p>{item.message}</p>"
+                        f"<p><small>AuraMed Clinical Intelligence</small></p></body></html>"
+                    )
+
+                success = email_service.send_email(
+                    to_email=user.email,
+                    subject=item.title,
+                    html_content=html_content,
+                    text_content=item.message,
+                )
+
+                if success:
+                    item.delivery_status = "sent"
+                    item.sent_at = datetime.now(timezone.utc)
+                    processed.append(item)
+                else:
+                    item.retry_count = (getattr(item, "retry_count", 0) or 0) + 1
+                    if item.retry_count > 3:
+                        item.delivery_status = "permanently_failed"
+                        logger.error("Notification %s permanently failed after %d retries.", item.id, item.retry_count)
+                    else:
+                        item.delivery_status = "failed"
+                        logger.warning("Notification %s delivery failed, retry count: %d", item.id, item.retry_count)
+
+            elif item.delivery_method in ['sms', 'whatsapp']:
+                try:
+                    from app.services.sms import send_sms, send_whatsapp
+                    pat=session.query(PatientProfile).filter(PatientProfile.user_id==item.recipient_user_id).first()
+                    if not pat or not pat.phone: raise ValueError('Patient phone unavailable')
+                    if item.delivery_method=='whatsapp':
+                        if not appt: raise ValueError('Appointment required for WhatsApp template')
+                        send_whatsapp(pat.phone, pat.full_name, f'{appt.scheduled_date} {appt.scheduled_time or ""}')
+                    else:
+                        _, trial_template=send_sms(pat.phone,item.message)
+                        if trial_template:
+                            item.delivery_status='accepted_trial_template'
+                            item.sent_at=datetime.now(timezone.utc)
+                            processed.append(item)
+                            continue
+                    item.delivery_status='accepted'
+                    item.sent_at=datetime.now(timezone.utc)
+                    processed.append(item)
+                except Exception:
+                    item.delivery_status='failed'
+                    item.retry_count=(item.retry_count or 0)+1
+                    logger.warning('Text notification %s could not be submitted to the provider',item.id)
+
+        if processed or pending_items:
+            session.commit()
+    except Exception as e:
+        logger.error(f"Error executing process_pending_notifications: {e}", exc_info=True)
+        try:
+            session.rollback()
+        except Exception:
+            pass
     finally:
         if should_close:
             session.close()
+    return processed
 
 
-def check_and_schedule_appointment_reminders(reminder_days=1, db=None):
-    from app.services.care_messaging import queue_due_reminders
+def check_and_schedule_appointment_reminders(
+    reminder_days: int = 1,
+    db: Optional[Session] = None,
+) -> list[Notification]:
+    """
+    Finds scheduled appointments occurring in reminder_days (default tomorrow / 24h)
+    where reminder_sent is False, creates notification records, and marks reminder_sent=True.
+    """
+    from datetime import date, timedelta
+    from app.models.appointment import Appointment
+    from app.models.enums import AppointmentStatus
+
     session, should_close = _resolve_session(db)
+    notifications = []
     try:
-        return queue_due_reminders(session, reminder_days)
+        target_date = date.today() + timedelta(days=reminder_days)
+        appointments = (
+            session.query(Appointment)
+            .filter(
+                Appointment.scheduled_date >= date.today(),
+                Appointment.status.in_([AppointmentStatus.scheduled, AppointmentStatus.rescheduled]),
+                (Appointment.reminder_sent == False) | (Appointment.reminder_sent.is_(None)),
+            )
+            .all()
+        )
+
+        for appt in appointments:
+            if appt.scheduled_time and datetime.combine(appt.scheduled_date,appt.scheduled_time) < datetime.now(): continue
+            lead=appt.reminder_plan.lead_days if appt.reminder_plan else reminder_days
+            if appt.scheduled_date-timedelta(days=lead)>date.today(): continue
+            if appt.reminder_plan and not appt.reminder_plan.channels: continue
+            patient = appt.patient
+            if patient:
+                notifs = notify_patient_appointment_reminder(
+                    patient_id=patient.id,
+                    appointment_id=appt.id,
+                    db=session,
+                )
+                notifications.extend(notifs)
+                appt.reminder_sent = True
+
+        if appointments:
+            session.commit()
+            logger.info("Created reminders for %d appointments scheduled on %s", len(appointments), target_date)
+    except Exception as e:
+        logger.error("Error in check_and_schedule_appointment_reminders: %s", str(e), exc_info=True)
+        try:
+            session.rollback()
+        except Exception:
+            pass
     finally:
         if should_close:
             session.close()
+    return notifications
 
 
 def start_notification_scheduler():
-    """Starts APScheduler background jobs for pending notifications and daily appointment reminders."""
-    if not settings.notification_scheduler_enabled:
-        return
+    """Starts periodic delivery and due-reminder jobs."""
     if not scheduler.running:
-        scheduler.add_job(reconcile_care_reminders, trigger=IntervalTrigger(minutes=5),
-                          id='care_reminder_reconciliation', replace_existing=True,
-                          next_run_time=datetime.now(timezone.utc))
         # 1. Process pending notifications every 5 minutes
         scheduler.add_job(
             process_pending_notifications,
-            trigger=IntervalTrigger(seconds=30),
+            trigger=IntervalTrigger(minutes=5),
             id="process_pending_notifications_job",
             replace_existing=True,
         )
-        # 2. Daily appointment reminder scan at 8:00 AM
+        # 2. Catch due reminders, including visits booked after the previous check.
         scheduler.add_job(
             check_and_schedule_appointment_reminders,
-            trigger=CronTrigger(hour=8, minute=0, timezone=settings.clinic_timezone),
+            trigger=IntervalTrigger(minutes=15),
+            next_run_time=datetime.now(timezone.utc),
             id="daily_appointment_reminders_job",
             replace_existing=True,
         )
@@ -451,12 +643,6 @@ def start_notification_scheduler():
             logger.info("APScheduler notification & reminder engine successfully started.")
         except Exception as e:
             logger.error("Failed to start APScheduler: %s", str(e), exc_info=True)
-
-
-def reconcile_care_reminders():
-    from app.services.care_messaging import queue_catchup_reminders
-    with SessionLocal() as db:
-        queue_catchup_reminders(db)
 
 
 def stop_notification_scheduler():

@@ -1,3 +1,5 @@
+import useDataSync from '../../hooks/useDataSync'
+import { useDraftState } from '../../hooks/useDraftState'
 import React, { useState, useEffect, useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
@@ -35,6 +37,7 @@ import {
 } from '../../services/adminService'
 
 export default function AdminDoctors() {
+  useDataSync(() => loadDoctors())
   const [searchParams] = useSearchParams()
 
   // State
@@ -50,15 +53,15 @@ export default function AdminDoctors() {
   const [hospitalsList, setHospitalsList] = useState([])
 
   // Filters
-  const [searchQuery, setSearchQuery] = useState('')
-  const [specialtyFilter, setSpecialtyFilter] = useState('all')
-  const [statusFilter, setStatusFilter] = useState(() => {
+  const [searchQuery, setSearchQuery] = useDraftState('searchQuery', '')
+  const [specialtyFilter, setSpecialtyFilter] = useDraftState('specialtyFilter', 'all')
+  const [statusFilter, setStatusFilter] = useDraftState('statusFilter', () => {
     return searchParams.get('filter') === 'pending' ? 'pending' : 'all'
   })
-  const [hospitalFilter, setHospitalFilter] = useState('all')
+  const [hospitalFilter, setHospitalFilter] = useDraftState('hospitalFilter', 'all')
 
   // Pagination
-  const [page, setPage] = useState(1)
+  const [page, setPage] = useDraftState('page', 1)
   const [pageSize] = useState(8)
   const [total, setTotal] = useState(0)
 
@@ -72,10 +75,10 @@ export default function AdminDoctors() {
   const [showPassword, setShowPassword] = useState(false)
 
   // Add doctor form state
-  const [addForm, setAddForm] = useState({
+  const [newDoctorPassword, setNewDoctorPassword] = useState('')
+  const [addForm, setAddForm] = useDraftState('newDoctorForm', {
     full_name: '',
     email: '',
-    password: '',
     registration_number: '',
     specialty: 'Gynecologic Oncology',
     hospital: 'AuraMed General Hospital',
@@ -175,25 +178,25 @@ export default function AdminDoctors() {
   // Add doctor form submit
   const handleAddDoctor = async e => {
     e.preventDefault()
-    if (!addForm.password || addForm.password.length < 6) {
+    if (!newDoctorPassword || newDoctorPassword.length < 6) {
       showToast('Password is required and must be at least 6 characters', 'error')
       return
     }
     try {
       setActionLoading(true)
-      await createDoctor(addForm)
+      await createDoctor({ ...addForm, password: newDoctorPassword })
       showToast(`Doctor Dr. ${addForm.full_name} registered successfully!`)
       setShowAddModal(false)
       setAddForm({
         full_name: '',
         email: '',
-        password: '',
-        registration_number: '',
+            registration_number: '',
         specialty: 'Gynecologic Oncology',
         hospital: 'AuraMed General Hospital',
         phone: '',
         is_approved: true
       })
+      setNewDoctorPassword('')
       setShowPassword(false)
       loadDoctors()
     } catch (err) {
@@ -754,8 +757,8 @@ export default function AdminDoctors() {
                       required
                       minLength={6}
                       placeholder="Doctor login password (min 6 chars)"
-                      value={addForm.password}
-                      onChange={e => setAddForm({ ...addForm, password: e.target.value })}
+                      value={newDoctorPassword}
+                      onChange={e => setNewDoctorPassword(e.target.value)}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 pr-9 font-medium focus:ring-1 focus:ring-teal-500 font-mono"
                     />
                     <button

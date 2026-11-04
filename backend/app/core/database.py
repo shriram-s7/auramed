@@ -32,10 +32,8 @@ if db_url.startswith("postgresql"):
         with test_engine.connect() as conn:
             pass
         engine = test_engine
-        logger.info("Connected to configured PostgreSQL database")
+        logger.info(f"Connected to PostgreSQL database at {db_url}")
     except Exception as e:
-        if not settings.allow_database_fallback:
-            raise RuntimeError('Configured PostgreSQL is unavailable. Restore it or explicitly select a development SQLite database.') from None
         connected = False
         try:
             import subprocess
@@ -46,14 +44,14 @@ if db_url.startswith("postgresql"):
                 with alt_engine.connect() as conn:
                     pass
                 engine = alt_engine
-                logger.info("Connected to configured PostgreSQL database in WSL")
+                logger.info(f"Connected to PostgreSQL database in WSL at {alt_url}")
                 connected = True
         except Exception:
             pass
 
         if not connected:
             logger.warning(
-                "PostgreSQL is unavailable. "
+                f"PostgreSQL at localhost:5432 is not running ({e}). "
                 f"Automatically switching to local SQLite database."
             )
             is_sqlite = True
@@ -62,12 +60,18 @@ else:
 
 if is_sqlite:
     pg_types.UUID = lambda as_uuid=True: SqliteUUID()
-    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    sqlite_path = os.path.join(base_dir, "auramed_dev.db")
     from sqlalchemy import event
 
+    if db_url.startswith("sqlite"):
+        sqlite_url = db_url
+    else:
+        # PostgreSQL fallback uses the persistent local development database.
+        project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        sqlite_path = os.path.join(project_root, "auramed_dev.db")
+        sqlite_url = f"sqlite:///{sqlite_path}"
+
     engine = create_engine(
-        db_url if db_url.startswith("sqlite:") else f"sqlite:///{sqlite_path}",
+        sqlite_url,
         connect_args={"check_same_thread": False, "timeout": 30},
         pool_pre_ping=True,
     )
@@ -90,6 +94,20 @@ def ensure_sqlite_columns():
     from sqlalchemy import text
     try:
         with engine.connect() as conn:
+            if engine.dialect.name == "sqlite":
+                table_exists = conn.execute(
+                    text("SELECT 1 FROM sqlite_master WHERE type='table' AND name='recalls'")
+                ).first()
+                if table_exists:
+                    existing = {row[1] for row in conn.execute(text("PRAGMA table_info(recalls)"))}
+                    for name, column_type, default in (
+                        ("sms_status", "VARCHAR(20)", "'NOT_SENT'"),
+                        ("whatsapp_status", "VARCHAR(20)", "'NOT_SENT'"),
+                        ("email_status", "VARCHAR(20)", "'NOT_SENT'"),
+                    ):
+                        if name not in existing:
+                            conn.execute(text(f"ALTER TABLE recalls ADD COLUMN {name} {column_type} NOT NULL DEFAULT {default}"))
+                    conn.commit()
             try:
                 conn.execute(text("ALTER TABLE appointments ADD COLUMN reminder_sent BOOLEAN DEFAULT 0"))
                 conn.commit()
@@ -127,19 +145,3 @@ def get_db():
         yield db
     finally:
         db.close()
-
-
-def ensure_care_columns():
-    """Local SQLite compatibility; PostgreSQL uses Alembic 0005."""
-    if engine.dialect.name != "sqlite":
-        return
-    from sqlalchemy import inspect, text
-    if not inspect(engine).has_table("notifications"):
-        return
-    existing = {c["name"] for c in inspect(engine).get_columns("notifications")}
-    with engine.begin() as conn:
-        for name, kind in {"dedupe_key": "VARCHAR(255)", "provider_id": "VARCHAR(100)",
-                           "last_error": "TEXT", "next_attempt_at": "DATETIME"}.items():
-            if name not in existing:
-                conn.execute(text(f"ALTER TABLE notifications ADD COLUMN {name} {kind}"))
-        conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_notifications_dedupe_key ON notifications (dedupe_key)"))

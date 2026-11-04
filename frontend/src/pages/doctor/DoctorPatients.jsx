@@ -1,3 +1,5 @@
+import useDataSync from '../../hooks/useDataSync'
+import { useDraftState } from '../../hooks/useDraftState'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -32,24 +34,26 @@ function useDebouncedValue(value, delay) {
   const [debounced, setDebounced] = useState(value)
   useEffect(() => {
     const t = setTimeout(() => setDebounced(value), delay)
-    return () => clearTimeout(t)
+
+  return () => clearTimeout(t)
   }, [value, delay])
   return debounced
 }
 
 function DoctorPatients() {
+  useDataSync(() => loadList())
   const navigate = useNavigate()
 
   const [stats, setStats] = useState(null)
   const [statsLoading, setStatsLoading] = useState(true)
 
-  const [search, setSearch] = useState('')
+  const [search, setSearch] = useDraftState('search', '')
   const debouncedSearch = useDebouncedValue(search, 300)
-  const [module, setModule] = useState('all')
-  const [riskLevel, setRiskLevel] = useState('all')
-  const [status, setStatus] = useState('active')
-  const [sort, setSort] = useState('last_scan_newest')
-  const [page, setPage] = useState(1)
+  const [module, setModule] = useDraftState('module', 'all')
+  const [riskLevel, setRiskLevel] = useDraftState('riskLevel', 'all')
+  const [status, setStatus] = useDraftState('status', 'active')
+  const [sort, setSort] = useDraftState('sort', 'last_scan_newest')
+  const [page, setPage] = useDraftState('page', 1)
 
   const [items, setItems] = useState([])
   const [total, setTotal] = useState(0)

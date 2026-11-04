@@ -1,5 +1,5 @@
-import SecureImage from '../../common/SecureImage'
 import { useState } from 'react'
+import { HOSTED_DEMO } from '../../../config/demoAccess'
 import { Info, Maximize2, ScanSearch, X, ZoomIn } from 'lucide-react'
 
 function HeatmapLegend() {
@@ -17,12 +17,14 @@ function HeatmapLegend() {
 
 // Base image and heatmap overlay both use object-cover inside a fixed-size
 // position:relative container, so neither one letterboxes.
-function HeatmapComposite({ imageUrl, heatmapB64, showHeatmap }) {
+function HeatmapComposite({ imageUrl, heatmapB64, blendedB64, showHeatmap }) {
+  const blended = HOSTED_DEMO && showHeatmap && blendedB64
+  const displayUrl = blended ? `data:${blendedB64.startsWith('/9j/') ? 'image/jpeg' : 'image/png'};base64,${blendedB64}` : imageUrl
   return (
     <div className="relative h-full w-full overflow-hidden">
-      <SecureImage src={imageUrl} alt="Scan" className="absolute inset-0 h-full w-full object-cover" />
-      {showHeatmap && heatmapB64 && (
-        <SecureImage
+      <img src={displayUrl} alt={blended ? 'Saved model input with Grad-CAM overlay' : 'Scan'} className={`absolute inset-0 h-full w-full ${HOSTED_DEMO ? 'object-contain' : 'object-cover'}`} />
+      {!blended && showHeatmap && heatmapB64 && (
+        <img
           src={`data:image/png;base64,${heatmapB64}`}
           alt="Grad-CAM attention heatmap (red = high attention, blue = low attention)"
           className="pointer-events-none absolute inset-0 h-full w-full object-cover"
@@ -33,7 +35,7 @@ function HeatmapComposite({ imageUrl, heatmapB64, showHeatmap }) {
   )
 }
 
-function HeatmapLightbox({ imageUrl, heatmapB64, showHeatmap, onClose }) {
+function HeatmapLightbox({ imageUrl, heatmapB64, blendedB64, showHeatmap, onClose }) {
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6"
@@ -43,7 +45,7 @@ function HeatmapLightbox({ imageUrl, heatmapB64, showHeatmap, onClose }) {
         className="relative flex h-[85vh] w-[85vw] max-w-4xl items-center justify-center overflow-hidden rounded-xl bg-slate-950 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <HeatmapComposite imageUrl={imageUrl} heatmapB64={heatmapB64} showHeatmap={showHeatmap} />
+        <HeatmapComposite imageUrl={imageUrl} heatmapB64={heatmapB64} blendedB64={blendedB64} showHeatmap={showHeatmap} />
         {showHeatmap && (
           <div className="absolute bottom-4 left-4">
             <HeatmapLegend />
@@ -78,7 +80,7 @@ function AiFocusPanel({ imageUrl, module, result }) {
   if (heatmapB64) {
     return (
       <>
-        <HeatmapComposite imageUrl={imageUrl} heatmapB64={heatmapB64} showHeatmap={showHeatmap} />
+        <HeatmapComposite imageUrl={imageUrl} heatmapB64={heatmapB64} blendedB64={result?.grad_cam_base64} showHeatmap={showHeatmap} />
         <div className="absolute right-2 top-2 flex items-center gap-1.5">
           <button
             type="button"
@@ -105,6 +107,7 @@ function AiFocusPanel({ imageUrl, module, result }) {
           <HeatmapLightbox
             imageUrl={imageUrl}
             heatmapB64={heatmapB64}
+            blendedB64={result?.grad_cam_base64}
             showHeatmap={showHeatmap}
             onClose={() => setLightboxOpen(false)}
           />
@@ -113,7 +116,7 @@ function AiFocusPanel({ imageUrl, module, result }) {
     )
   }
 
-  return <SecureImage src={imageUrl} alt="Scan" className="max-h-full max-w-full object-contain" />
+  return <img src={imageUrl} alt="Scan" className="max-h-full max-w-full object-contain" />
 }
 
 function ConfidenceBar({ value }) {
@@ -200,7 +203,7 @@ function MedicalScanSvg({ module = 'breast', isZoomed = false }) {
 
 function ImageAnalysisSection({ result, sectionRef }) {
   const [tooltip, setTooltip] = useState(false)
-  const imageUrl = result?.image_path ? `/${result.image_path}` : null
+  const imageUrl = result?.image_path ? (HOSTED_DEMO ? result.image_path : `/${result.image_path}`) : null
   const module = result?.module || 'breast'
   const imageFindings = result?.image_findings || []
 
@@ -237,7 +240,7 @@ function ImageAnalysisSection({ result, sectionRef }) {
       <div className="mt-2 grid grid-cols-2 gap-3">
         <div className="relative flex h-44 flex-col items-center justify-center overflow-hidden rounded-lg border border-border bg-slate-950">
           {imageUrl ? (
-            <SecureImage
+            <img
               src={imageUrl}
               alt="Uploaded scan"
               className="max-h-full max-w-full object-contain"
@@ -249,7 +252,7 @@ function ImageAnalysisSection({ result, sectionRef }) {
             />
           ) : null}
           <div className={`h-full w-full ${imageUrl ? 'hidden' : 'block'}`}>
-            <MedicalScanSvg module={module} isZoomed={false} />
+            {HOSTED_DEMO ? <p className="p-4 text-sm text-white">Sample image unavailable. Reload to try again.</p> : <MedicalScanSvg module={module} isZoomed={false} />}
           </div>
           <span className="absolute bottom-2 left-2 rounded bg-black/70 px-2 py-0.5 text-[10px] font-medium text-white/90">
             Source Scan
@@ -258,7 +261,7 @@ function ImageAnalysisSection({ result, sectionRef }) {
 
         <div className="relative flex h-44 flex-col items-center justify-center overflow-hidden rounded-lg border-2 border-accent bg-slate-950">
           <AiFocusPanel imageUrl={imageUrl} module={module} result={result} />
-          <span className="absolute left-2 top-2 flex items-center gap-1 rounded bg-black/70 px-2 py-0.5 text-[10px] font-semibold text-accent">
+          <span className={`absolute left-2 ${HOSTED_DEMO ? 'top-10' : 'top-2'} flex items-center gap-1 rounded bg-black/70 px-2 py-0.5 text-[10px] font-semibold text-accent`}>
             <ScanSearch size={11} /> AI Focus Area
           </span>
           <span className="absolute bottom-2 right-2 flex items-center gap-1 rounded bg-black/70 px-1.5 py-0.5 text-[10px] text-white/80">
@@ -272,7 +275,7 @@ function ImageAnalysisSection({ result, sectionRef }) {
           <thead className="text-xs uppercase text-primary/40">
             <tr>
               <th className="pb-1.5 font-medium">Finding Description</th>
-              <th className="pb-1.5 font-medium">Model Confidence</th>
+              <th className="pb-1.5 font-medium">{HOSTED_DEMO && module === 'breast' ? 'Image Risk Score' : 'Model Confidence'}</th>
             </tr>
           </thead>
           <tbody>
@@ -303,8 +306,11 @@ function ImageAnalysisSection({ result, sectionRef }) {
 
 function ClinicalReasoningSection({ result }) {
   const [expanded, setExpanded] = useState(true)
-  const reasoningText = result?.clinical_reasoning || result?.model_interpretation
+  const recordedText = result?.clinical_reasoning || result?.model_interpretation
     || 'Analysis completed with module-specific deep neural network.'
+  const reasoningText = HOSTED_DEMO && result?.module === 'breast'
+    ? recordedText.replace(/ with ([\d.]+)% confidence\./, '; recorded image risk score: $1%.')
+    : recordedText
 
   return (
     <div className="mt-4 rounded-lg bg-background border border-border/60">

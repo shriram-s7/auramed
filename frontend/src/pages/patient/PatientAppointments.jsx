@@ -1,3 +1,5 @@
+import useDataSync from '../../hooks/useDataSync'
+import { useDraftState } from '../../hooks/useDraftState'
 import React, { useState, useEffect } from 'react'
 import {
   Calendar as CalendarIcon,
@@ -30,9 +32,11 @@ const MONTH_NAMES = [
 ]
 
 export default function PatientAppointments() {
+  useDataSync(() => loadData())
   const [loading, setLoading] = useState(true)
   const [data, setData] = useState(null)
-  const [currentMonthDate, setCurrentMonthDate] = useState(new Date(2026, 8, 1)) // Sep 2026
+  const [currentMonthDate, setCurrentMonthDate] = useState(new Date())
+  const [loadError, setLoadError] = useState('')
 
   // Modals
   const [showRescheduleModal, setShowRescheduleModal] = useState(false)
@@ -42,9 +46,9 @@ export default function PatientAppointments() {
   const [actionLoading, setActionLoading] = useState(false)
 
   // Reschedule form
-  const [rescheduleDate, setRescheduleDate] = useState('2026-09-24')
-  const [rescheduleTime, setRescheduleTime] = useState('11:00 AM')
-  const [cancelReason, setCancelReason] = useState('Personal scheduling conflict')
+  const [rescheduleDate, setRescheduleDate] = useDraftState('rescheduleDate', '')
+  const [rescheduleTime, setRescheduleTime] = useDraftState('rescheduleTime', '11:00 AM')
+  const [cancelReason, setCancelReason] = useDraftState('cancelReason', 'Personal scheduling conflict')
 
   const showToast = (msg, type = 'success') => {
     setToastMessage({ text: msg, type })
@@ -54,10 +58,12 @@ export default function PatientAppointments() {
   const loadData = async () => {
     try {
       setLoading(true)
+      setLoadError('')
       const res = await fetchPatientAppointments()
       setData(res.data)
     } catch (err) {
       console.error(err)
+      setLoadError('Appointments could not be loaded. Please try again.')
     } finally {
       setLoading(false)
     }
@@ -107,6 +113,13 @@ export default function PatientAppointments() {
   const handleAddToCalendar = () => {
     const up = data?.upcoming
     if (!up) return
+    const datePart = (up.date_iso || up.scheduled_date || '').replaceAll('-', '')
+    const match = (up.time || '').match(/(\d+):(\d+)\s*(AM|PM)?/i)
+    let hour = Number(match?.[1] || 10)
+    if (match?.[3]) hour = hour % 12 + (match[3].toUpperCase() === 'PM' ? 12 : 0)
+    const start = new Date(`${up.date_iso || up.scheduled_date}T${String(hour).padStart(2, '0')}:${match?.[2] || '00'}:00`)
+    const end = new Date(start.getTime() + 30 * 60 * 1000)
+    const stamp = d => `${datePart}T${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}00`
     const icsContent = `BEGIN:VCALENDAR
 VERSION:2.0
 PRODID:-//AuraMed Healthcare//Patient Portal//EN
@@ -114,8 +127,10 @@ BEGIN:VEVENT
 SUMMARY:${up.type} - ${up.doctor_name}
 DESCRIPTION:${up.notes || 'Clinical consultation'} at ${up.hospital}
 LOCATION:${up.location}
-DTSTART:20260918T103000Z
-DTEND:20260918T110000Z
+DTSTART:${stamp(start)}
+DTEND:${stamp(end)}
+UID:${up.id}@auramed
+DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')}
 STATUS:CONFIRMED
 END:VEVENT
 END:VCALENDAR`
@@ -136,10 +151,11 @@ END:VCALENDAR`
   const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate()
   const firstDay = new Date(calYear, calMonth, 1).getDay()
 
-  const appointmentDays = [18] // Sep 18 appointment day
+  const upcomingDate = data?.upcoming?.date_iso ? new Date(`${data.upcoming.date_iso}T00:00:00`) : null
+  const appointmentDays = upcomingDate && upcomingDate.getFullYear() === calYear && upcomingDate.getMonth() === calMonth ? [upcomingDate.getDate()] : []
 
   const up = data?.upcoming
-  const stats = data?.stats || { upcoming_count: 1, completed_count: 3, rescheduled_count: 0, cancelled_count: 0 }
+  const stats = data?.stats || { upcoming_count: 0, completed_count: 0, rescheduled_count: 0, cancelled_count: 0 }
 
   return (
     <PatientLayout>
@@ -157,6 +173,9 @@ END:VCALENDAR`
         )}
 
         {/* Header */}
+        {loadError && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm">{loadError} <button onClick={loadData} className="font-semibold underline">Retry</button></div>}
+        {up?.pending_request && <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">Reschedule requested for {up.pending_request.date} at {up.pending_request.time || 'a time to be confirmed'}. Your existing appointment stays confirmed until your doctor accepts the change.</div>}
+        {!loading && !loadError && !up && <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">You have no upcoming appointment. Contact your care team to arrange a visit.</div>}
         <div>
           <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">Appointments & Visits</h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
@@ -244,7 +263,7 @@ END:VCALENDAR`
                 <div className="flex flex-wrap items-center gap-3 pt-1">
                   <button
                     type="button"
-                    onClick={() => setShowRescheduleModal(true)}
+                    onClick={() => (setRescheduleDate(previous => previous || data?.upcoming?.date_iso || ''), setShowRescheduleModal(true))}
                     className="px-4 py-2.5 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-2xl text-xs shadow-2xs transition-colors flex items-center space-x-1.5"
                   >
                     <span>Reschedule Appointment</span>
@@ -387,7 +406,7 @@ END:VCALENDAR`
                 onClick={() => setShowSpecialistModal(true)}
                 className="w-full py-2.5 px-3 border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 font-bold rounded-2xl text-xs transition-colors flex items-center justify-center space-x-1.5"
               >
-                <span>Browse Specialists Directory</span>
+                <span>View Example Specialists</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </button>
               <p className="text-[10px] text-slate-400 text-center italic">
@@ -403,7 +422,7 @@ END:VCALENDAR`
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 text-slate-800">
           <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-bold text-base text-slate-900">AuraMed Specialist Directory</h3>
+              <h3 className="font-bold text-base text-slate-900">Example Specialist Directory</h3>
               <button onClick={() => setShowSpecialistModal(false)} className="text-slate-400 hover:text-slate-600">
                 ✕
               </button>
@@ -430,7 +449,7 @@ END:VCALENDAR`
             </div>
 
             <div className="p-3 bg-teal-50 rounded-2xl border border-teal-100 text-[11px] text-teal-800">
-              To request a referral to one of these specialists, please discuss with your doctor during your consultation or message your care coordinator.
+              These profiles are demonstration examples, not a verified booking directory. Ask your treating doctor to arrange an appropriate referral.
             </div>
 
             <div className="flex justify-end pt-2 border-t border-slate-100">
@@ -521,7 +540,7 @@ END:VCALENDAR`
             <div className="text-center space-y-1">
               <h3 className="text-base font-bold text-slate-900">Cancel Appointment?</h3>
               <p className="text-xs text-slate-500 leading-relaxed">
-                Cancelling this visit will notify Dr. Mehta's office. You can book a new appointment anytime.
+                Cancelling this visit will notify your care team. Contact them to arrange another visit.
               </p>
             </div>
 

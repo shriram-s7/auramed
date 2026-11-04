@@ -1,4 +1,7 @@
-import { useState } from 'react'
+import api from '../../../services/api'
+import { isReportFinalized } from '../../../utils/workflow'
+import { useDraftState } from '../../../hooks/useDraftState'
+import { useEffect, useState } from 'react'
 import {
   Check,
   Lock,
@@ -17,11 +20,15 @@ export default function ShareReportModal({
   report,
   sharing = false,
 }) {
-  const [deliveryChannel, setDeliveryChannel] = useState('portal')
-  const [shareWithPhysician, setShareWithPhysician] = useState(true)
-  const [message, setMessage] = useState(
-    'Your clinical screening analysis is complete. Please review the attached findings and follow-up plan.'
+  const [deliveryChannel, setDeliveryChannel] = useDraftState('deliveryChannel', 'portal', `share:${report?.id}`)
+  const [shareWithPhysician, setShareWithPhysician] = useDraftState('sharePhysician', false, `share:${report?.id}`)
+  const [message, setMessage] = useDraftState('message',
+    'Your clinical screening analysis is complete. Please review the attached findings and follow-up plan.', `share:${report?.id}`
   )
+
+  const [physicians, setPhysicians] = useState([])
+  const [physician, setPhysician] = useDraftState('physician', '', `share:${report?.id}`)
+  useEffect(() => { if (isOpen) api.get('/doctor/report-recipients').then(res => setPhysicians(res.data)).catch(() => setPhysicians([])) }, [isOpen])
 
   if (!isOpen || !report) return null
 
@@ -30,6 +37,7 @@ export default function ShareReportModal({
       share_with_patient: true,
       delivery_method: deliveryChannel,
       share_with_physician: shareWithPhysician,
+      physician_id: physician,
       message,
     })
   }
@@ -135,6 +143,8 @@ export default function ShareReportModal({
             />
           </div>
 
+          {shareWithPhysician && <select aria-label="Referring physician" value={physician} onChange={e => setPhysician(e.target.value)} className="w-full rounded-lg border border-border p-2"><option value="">Choose a registered physician</option>{physicians.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}
+          {!isReportFinalized(report) && <p className="text-amber-800">Review and sign this report before sharing.</p>}
           {/* Optional Message */}
           <div>
             <div className="flex items-center justify-between mb-1 text-primary/70">
@@ -163,7 +173,7 @@ export default function ShareReportModal({
           </button>
           <button
             type="button"
-            disabled={sharing}
+            disabled={sharing || !isReportFinalized(report) || (shareWithPhysician && !physician)}
             onClick={handleShare}
             className="flex items-center gap-1.5 rounded-lg bg-accent px-5 py-2 text-xs font-bold text-white shadow transition hover:bg-accent/90 disabled:opacity-50"
           >

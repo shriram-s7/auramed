@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
+    "test": "node --test tests/workflow.test.js",
     "preview": "vite preview"
   },
   "dependencies": {
