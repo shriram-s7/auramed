@@ -230,7 +230,10 @@ def test_cancelled_appointment_never_delivers_pending_text(flow):
     with patch('app.services.sms.send_sms') as sms:
         process_pending_notifications(db=db);sms.assert_not_called()
     db.expire_all()
-    assert db.query(Notification).filter(Notification.delivery_method=='sms').first().delivery_status=='cancelled'
+    # Booking also queues a per-channel outbox row (care_messaging): it is 'suppressed' unless the patient opted in.
+    rows=db.query(Notification).filter(Notification.delivery_method=='sms').all()
+    assert rows and all(n.delivery_status in ('cancelled','suppressed') for n in rows)
+    assert any(n.notification_type=='APPOINTMENT_REMINDER' and n.delivery_status=='cancelled' for n in rows)
 
 
 def test_new_report_does_not_invent_missing_image_findings(flow):
