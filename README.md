@@ -2,7 +2,7 @@
 
 **Team OncoCatch** connects screening evidence, doctor review, reports and patient follow-up across breast screening, cervical cytology and PCOS assessment.
 
-[Live public demo](https://auramed-theta.vercel.app) · [Recorded demonstration](https://youtu.be/Dbne7Zs1pR8) · [Models & releases](https://github.com/shriram-s7/AURAMED_HEALTHCARE_FINAL/releases/tag/v1.0.0) · [Editable presentation](docs/OncoCatch_AuraMed.pptx)
+[Live public demo](https://auramed-theta.vercel.app) · [Recorded demonstration](https://youtu.be/Dbne7Zs1pR8) · [Models & releases](https://github.com/shriram-s7/AURAMED_HEALTHCARE_FINAL/releases/tag/v1.0.0) · [Editable presentation](docs/OncoCatch_AuraMed_Presentation.pptx)
 
 > Research and demonstration prototype. Clinical accuracy and regulatory approval have not been established. Model attention maps support interpretation; they do not establish a diagnosis. PCOS is an endocrine condition, not cancer.
 
@@ -20,6 +20,20 @@ flowchart LR
 Doctors can manage examinations, inspect image findings and clinical contributions, review reports, export PDFs and coordinate follow-up. Patients have reports, history and appointments. Administrators have user, report and audit views.
 
 ![Public sample scan and saved heatmap](docs/results-preview.png)
+
+## What the full app includes
+
+| Area | What it does |
+|---|---|
+| Roles | Admin, doctor and patient portals with role-based route guards. New doctors stay locked out until an admin verifies them. |
+| Scans | Upload, image-quality check, model inference (breast, cervical, PCOS), clinical scoring, fusion, reasoning, trajectory. Models fail closed when weights are missing. |
+| Review and signing | Optional clinician review (source, findings, assessment, plan) that fills the report sections; signing locks the report; later changes need an addendum; releasing to the patient portal is a separate step. If a review is started it must be completed before signing. |
+| Reports | PDF export with the clinician sign-off (name, registration number, UTC time). There is no drawn or cryptographic signature. |
+| Follow-up | Appointments, patient change requests, per-appointment reminders, referrals with a closed loop (referred, contacted, scheduled, seen, outcome), recalls (`/doctor/recalls`), and the Care hub (`/doctor/care`) with patient requests, triage queue, message status and contact preferences. |
+| Messaging | Preview mode by default; email, SMS and WhatsApp need SMTP/Twilio credentials in `backend/.env` and patient opt-in. |
+| Security | Uploads and scan images are served only through authenticated, ownership-scoped routes (`/uploads/...`). Unexpected errors return a generic message and are logged server-side. |
+| Audit | Audit log, data-deletion requests and admin review. |
+
 
 ## Public demo versus local app
 
@@ -102,6 +116,24 @@ npm ci
 ```
 
 Copy `.env.example` to `.env` in `frontend`, then run `npm run dev`. Open http://localhost:5173. Keep `VITE_HOSTED_DEMO=false` locally. After initial setup, Windows users may use `start.bat`; the launcher clears ports 8000 and 5173, so use separate terminals if another project owns those ports.
+
+## Tests
+
+```bash
+cd backend
+python seed_db.py          # creates and seeds a local SQLite database (wipes its target)
+python -m pytest tests --ignore=tests/test_training_environment.py
+cd ../frontend && npm test && npm run build
+```
+
+Several backend tests assume the seeded demo database and fixed demo accounts. At the time of the merge the backend suite had **119 passing, 12 failing and 11 erroring** tests; the same 23 failed or errored on the unmerged base, so none were introduced by the merge (see `CLEANUP_LOG.md` in the parent folder for the list). `tests/test_training_environment.py` needs scikit-learn and the training scripts, which are not in `requirements.txt`.
+
+## Known limitations
+
+- Two messaging paths coexist: `services/care_messaging.py` (idempotent outbox, used for booking/cancel/reschedule notices and the Care hub) and `services/notifications.py` + `appointment_reminders.py` (per-appointment reminder plans and the in-process scheduler). Run only one reminder worker; set `NOTIFICATION_SCHEDULER_ENABLED=false` when running `backend/run_message_worker.py`.
+- The login routes still contain demo shortcuts (identifiers such as `123`, `doctor`, `patient`) that map to the first account of a role; a correct password is still required, but the seeded accounts use a weak demo password. Replace the seed accounts before any real deployment.
+- Alembic `0001` and `0002` contain PostgreSQL-only SQL, so `alembic upgrade head` is not usable on a fresh SQLite database (the local launchers use `create_all`). Migrations `0003` onward were checked only at the file level; `0008` was upgraded/downgraded on SQLite.
+- Research prototype. See the disclaimer at the top.
 
 ## Model downloads
 

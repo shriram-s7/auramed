@@ -2,35 +2,40 @@
                     AURAMED RUN INSTRUCTIONS
 ================================================================
 
-EASIEST WAY (ONE-CLICK LAUNCHER):
-Double-click `start.bat` in this folder:
-  F:\AURAMED_HEALTHCARE_FINAL\start.bat
-This automatically:
-  1. Checks and clears ports 8000 & 5173 if busy.
-  2. Launches the AuraMed FastAPI backend with PyTorch AI vision models.
-  3. Launches the AuraMed React frontend via Vite.
-  4. Opens your browser at http://localhost:5173.
+ONE-CLICK (Windows): double-click start.bat in this folder.
+  1. Clears ports 8000 and 5173 if busy.
+  2. Starts the FastAPI backend (tests\run_sqlite_server.py, seeded SQLite).
+  3. Starts the React frontend (Vite).
+  Browser: http://localhost:5173
 
-----------------------------------------------------------------
-MANUAL RUN:
+ONE-TIME SETUP
+  python scripts/download_models.py            (skip if backend/app/ml/weights/*.pth already exist)
+  cd backend
+  python -m venv .venv
+  .\.venv\Scripts\activate
+  pip install -r requirements.txt
+  copy .env.example .env   (then edit SECRET_KEY and DATABASE_URL; for SQLite use sqlite:///./auramed_dev.db
+                            and ALLOW_DATABASE_FALLBACK=true)
+  cd ..\frontend
+  npm ci
 
-1. BACKEND (FastAPI + PyTorch AI Models):
-   cd "F:\AURAMED_HEALTHCARE_FINAL\Auramed-master\auramed-main\backend"
-   .\.venv\Scripts\activate
-   python tests/run_sqlite_server.py
+MANUAL RUN
+  BACKEND   cd backend
+            .\.venv\Scripts\activate
+            python seed_db.py                  (first time only; wipes its target database)
+            python -m uvicorn app.main:app --port 8000
+            -> http://127.0.0.1:8000  (API docs: /docs)
+            (or: python tests/run_sqlite_server.py  for the self-seeding demo launcher)
+  FRONTEND  cd frontend
+            npm run dev
+            -> http://localhost:5173
 
-   - Server: http://127.0.0.1:8000
-   - Interactive API Docs: http://127.0.0.1:8000/docs
+OPTIONAL: separate message worker (run only one reminder sender)
+            set NOTIFICATION_SCHEDULER_ENABLED=false in backend/.env, then
+            python run_message_worker.py
 
-2. FRONTEND (Vite + React):
-   cd "F:\AURAMED_HEALTHCARE_FINAL\Auramed-master\auramed-main\frontend"
-   npm run dev
-
-   - URL: http://localhost:5173
-
-----------------------------------------------------------------
-DEMO LOGIN CREDENTIALS:
-- Admin:   testadmin1@auramed.com   /   Admin@123   (or admin@auramed.com / 123)
-- Doctor:  testdr1@auramed.com      /   Doctor@123  (or dr.mehta@auramed.com / 123)
-- Patient: testpatient1@auramed.com /   Patient@123 (or anita@auramed.com / 123)
+DEMO LOGINS (seeded by seed_db.py; fictional, local only)
+  Admin:   testadmin1@auramed.com   / Admin@123
+  Doctor:  testdr1@auramed.com      / Doctor@123   (registration number TNMC-DR-001)
+  Patient: testpatient1@auramed.com / Patient@123
 ================================================================
