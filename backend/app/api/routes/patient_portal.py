@@ -366,7 +366,9 @@ def get_patient_report_detail(
     findings_content = content.get("imaging_findings") or {}
     risk_content = content.get("risk_assessment") or {}
     sharing = content.get("sharing") or {}
+    review = content.get("clinical_review") or {}
     plain_summary = (summary_content.get("clinical_indication") or summary_content.get("summary") or "") if isinstance(summary_content, dict) else str(summary_content)
+    plain_summary = (review.get("assessment") or "").strip() or plain_summary
     plain_summary = plain_summary or f"Your {mod} screening has been reviewed by {doc_name}. Result: {risk_trans['label']}. Review the findings and follow-up plan with your doctor."
     key_findings = findings_content.get("findings_bullets") or [] if isinstance(findings_content, dict) else []
     what_this_means = risk_content.get("recommendation_sentence") or "Screening results support clinical review. Your doctor will explain the findings and any required next steps." if isinstance(risk_content, dict) else str(risk_content)
@@ -433,7 +435,7 @@ def get_patient_report_detail(
         "disclaimer": "If you have questions about this report, please contact your doctor. This report is meant to support discussions with your healthcare provider.",
     }
 
-    observations = findings_content.get("observations") or "See the signed report for detailed findings." if isinstance(findings_content, dict) else str(findings_content)
+    observations = (review.get("findings") or "").strip() or findings_content.get("observations") or "See the signed report for detailed findings." if isinstance(findings_content, dict) else str(findings_content)
     findings_tab = {"description": "Findings recorded in your doctor's report:", "sections": [{"title": "Screening findings", "details": observations}]}
     recs = content.get("recommendations") or {}
     if isinstance(recs, dict):

@@ -622,6 +622,9 @@ def check_and_schedule_appointment_reminders(
 
 def start_notification_scheduler():
     """Starts periodic delivery and due-reminder jobs."""
+    from app.core.config import settings
+    if not settings.notification_scheduler_enabled:
+        return  # a separate run_message_worker.py process owns delivery
     if not scheduler.running:
         # 1. Process pending notifications every 5 minutes
         scheduler.add_job(

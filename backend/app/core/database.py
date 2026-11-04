@@ -34,6 +34,8 @@ if db_url.startswith("postgresql"):
         engine = test_engine
         logger.info(f"Connected to PostgreSQL database at {db_url}")
     except Exception as e:
+        if not settings.allow_database_fallback:
+            raise RuntimeError('Configured PostgreSQL is unavailable. Restore it or explicitly set ALLOW_DATABASE_FALLBACK=true for a development SQLite database.') from None
         connected = False
         try:
             import subprocess
