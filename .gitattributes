@@ -1,0 +1,12 @@
+*.pdf binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.bmp binary
+*.gif binary
+*.ico binary
+*.pptx binary
+*.docx binary
+*.db binary
+*.pkl binary
+*.pth binary
