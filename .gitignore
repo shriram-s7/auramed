@@ -75,3 +75,10 @@ presentation/
 deploy/.release-build/
 
 *.download
+
+# Hosted-demo build inputs and templates are kept on purpose
+!deploy/.demo-build/
+!deploy/.demo-build/**
+!deploy/.demo-build/fixture.db
+!deploy/.env.cloud.example
+media/*.mp4
