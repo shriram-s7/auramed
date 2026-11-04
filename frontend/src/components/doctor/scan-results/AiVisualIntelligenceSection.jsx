@@ -1,3 +1,4 @@
+import SecureImage from '../../common/SecureImage'
 import { useEffect, useState } from 'react'
 import {
   AlertCircle,
@@ -9,7 +10,6 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { getScanPrimaryImage } from '../../../services/scanService'
-import SecureImage from '../../common/SecureImage'
 
 const MODULE_CONFIG = {
   breast: {

@@ -1,7 +1,7 @@
+import SecureImage from '../../common/SecureImage'
 import { useState } from 'react'
 import { HOSTED_DEMO } from '../../../config/demoAccess'
 import { Info, Maximize2, ScanSearch, X, ZoomIn } from 'lucide-react'
-import SecureImage from '../../common/SecureImage'
 
 function HeatmapLegend() {
   return (

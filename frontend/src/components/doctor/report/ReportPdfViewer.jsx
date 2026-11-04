@@ -1,7 +1,7 @@
+import SecureImage from '../../common/SecureImage'
 import { useState } from 'react'
 import { formatPatientAgeGender } from '../../../utils/formatAge'
 import {
-import SecureImage from '../../common/SecureImage'
   ChevronLeft,
   ChevronRight,
   Download,

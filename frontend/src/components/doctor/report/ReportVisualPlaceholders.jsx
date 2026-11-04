@@ -1,6 +1,6 @@
+import SecureImage from '../../common/SecureImage'
 import { useState } from 'react'
 import { Eye, Maximize2, Sparkles, X } from 'lucide-react'
-import SecureImage from '../../common/SecureImage'
 
 function ReportVisualPlaceholders({
   mainImageUrl,
