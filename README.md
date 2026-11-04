@@ -2,7 +2,7 @@
 
 **Team OncoCatch** connects screening evidence, doctor review, reports and patient follow-up across breast screening, cervical cytology and PCOS assessment.
 
-[Live public demo](https://auramed-theta.vercel.app) · [Recorded demonstration](https://youtu.be/Dbne7Zs1pR8) · [Models & releases](https://github.com/shriram-s7/AURAMED_HEALTHCARE_FINAL/releases/tag/v1.0.0) · [Editable presentation](docs/OncoCatch_AuraMed_Presentation.pptx)
+[Live public demo](https://auramed-theta.vercel.app) · [Recorded demonstration](https://youtu.be/Dbne7Zs1pR8) · [Models & releases](https://github.com/shriram-s7/auramed/releases/tag/v1.0.0) · [Editable presentation](docs/OncoCatch_AuraMed_Presentation.pptx)
 
 > Research and demonstration prototype. Clinical accuracy and regulatory approval have not been established. Model attention maps support interpretation; they do not establish a diagnosis. PCOS is an endocrine condition, not cancer.
 
@@ -90,8 +90,8 @@ Image and clinical processing run inside the Python backend. No external LLM ser
 Install Python 3.11+ and Node.js 22 LTS. CPU inference works, with latency depending on hardware.
 
 ```bash
-git clone https://github.com/shriram-s7/AURAMED_HEALTHCARE_FINAL.git
-cd AURAMED_HEALTHCARE_FINAL
+git clone https://github.com/shriram-s7/auramed.git
+cd auramed
 python scripts/download_models.py
 cd backend
 python -m venv .venv
