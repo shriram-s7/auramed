@@ -49,6 +49,7 @@ import DoctorReferralNew from './pages/doctor/DoctorReferralNew'
 import DoctorActivity from './pages/doctor/DoctorActivity'
 import DoctorSettings from './pages/doctor/DoctorSettings'
 import DoctorRecalls from './pages/doctor/DoctorRecalls'
+import CareHub from './pages/doctor/CareHub'
 
 // Patient Pages
 import PatientDashboard from './pages/patient/PatientDashboard'
@@ -326,6 +327,16 @@ export default function App() {
               <ProtectedRoute allowedRoles={['doctor']}>
                 <DoctorLayout>
                   <DoctorReferrals />
+                </DoctorLayout>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/doctor/care"
+            element={
+              <ProtectedRoute allowedRoles={['doctor']}>
+                <DoctorLayout>
+                  <CareHub initialTab="Requests" />
                 </DoctorLayout>
               </ProtectedRoute>
             }

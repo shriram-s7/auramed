@@ -16,9 +16,7 @@ from app.models.enums import ScanStatus, ScreeningModule, ReportStatus, Appointm
 from app.services.clinical_record import review_of, apply_review
 from app.services.audit import log_action
 
-
-def clinic_today():
-    return date.today()
+from app.services.care_messaging import clinic_today
 
 router = APIRouter(prefix='/api/doctor/workflow', tags=['guided-workflow'])
 

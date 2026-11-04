@@ -1,0 +1,14 @@
+import { useEffect, useState } from 'react'
+import api from '../../services/api'
+const card = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm'
+const input = 'w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-teal-500'
+const button = 'inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50 disabled:opacity-50'
+const primary = 'inline-flex items-center justify-center gap-2 rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-800 disabled:opacity-50'
+const ErrorBox = ({ error }) => error ? <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-800">{error}</p> : null
+export default function PatientRequests() {
+  const [rows, setRows] = useState(null), [error, setError] = useState(''), [notes, setNotes] = useState({}), [busy, setBusy] = useState(false)
+  async function load() { try { setRows((await api.get('/doctor/workflow/requests')).data) } catch { setError('Unable to load patient requests.') } }
+  useEffect(() => { load() }, [])
+  async function resolve(row, decision) { setBusy(true); setError(''); try { await api.post(`/doctor/workflow/requests/${row.id}/resolve`, { decision, response: notes[row.id] || '' }); await load() } catch (e) { setError(e.response?.data?.detail || 'Could not resolve request.') } finally { setBusy(false) } }
+  return <section className="space-y-4"><ErrorBox error={error} /><p className="text-sm text-slate-600">Confirm that the requested slot is available before accepting. Acceptance changes the booking and queues an update through the configured message workflow.</p>{rows === null ? <button className={button} onClick={load}>Retry loading requests</button> : rows.length === 0 ? <p className={card}>No pending patient requests.</p> : rows.map(row => <article key={row.id} className={card}><h2 className="font-semibold">{row.patient_name}</h2><p className="mt-2 text-sm">Current booking: {row.original_date} · {row.original_time || 'Time not recorded'}</p><p className="mt-1 text-sm font-semibold text-teal-800">Requested: {row.date} · {row.time}</p><p className="mt-2 text-sm text-slate-600">Reason: {row.reason || 'Not provided'}</p><label className="mt-4 block text-sm">Response to patient<textarea className={input + ' mt-2'} required minLength={3} value={notes[row.id] || ''} onChange={e => setNotes(n => ({ ...n, [row.id]: e.target.value }))} /></label><div className="mt-3 flex gap-3"><button disabled={busy || (notes[row.id] || '').trim().length < 3} className={primary} onClick={() => resolve(row, 'accept')}>Confirm requested slot</button><button disabled={busy || (notes[row.id] || '').trim().length < 3} className={button} onClick={() => resolve(row, 'decline')}>Decline with explanation</button></div></article>)}</section>
+}

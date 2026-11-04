@@ -109,6 +109,8 @@ app.include_router(doctor_scans_submission_router)
 app.include_router(recalls_router)
 from app.api.routes.workflow import router as workflow_router
 app.include_router(workflow_router)
+from app.api.routes.care import router as care_router
+app.include_router(care_router)
 
 os.makedirs(settings.upload_dir, exist_ok=True)
 # Uploads are served only through authenticated, ownership-scoped routes (no public static mount).
@@ -145,6 +147,8 @@ def on_startup():
     from app.core.database import Base, engine, SessionLocal
     import app.models  # noqa
     Base.metadata.create_all(bind=engine)
+    from app.core.database import ensure_care_columns
+    ensure_care_columns()
 
 
     try:

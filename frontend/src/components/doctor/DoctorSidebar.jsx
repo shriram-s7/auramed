@@ -1,8 +1,8 @@
 import { Link, useLocation } from 'react-router-dom'
-import { Activity, Calendar, CalendarClock, FileText, LayoutDashboard, Plus, Send, Settings, Users } from 'lucide-react'
+import { Activity, Calendar, CalendarClock, ClipboardList, FileText, LayoutDashboard, Plus, Send, Settings, Users } from 'lucide-react'
 import InitialsAvatar from '../common/InitialsAvatar'
 const main = [['/doctor','Today',LayoutDashboard],['/doctor/patients','Patients',Users],['/doctor/appointments','Schedule',Calendar],['/doctor/reports','Reports',FileText]]
-const more = [['/doctor/referrals','Referrals',Send],['/doctor/recalls','Reminders',CalendarClock],['/doctor/activity','Activity',Activity],['/doctor/settings','Settings',Settings]]
+const more = [['/doctor/care','Care hub',ClipboardList],['/doctor/referrals','Referrals',Send],['/doctor/recalls','Reminders',CalendarClock],['/doctor/activity','Activity',Activity],['/doctor/settings','Settings',Settings]]
 export default function DoctorSidebar({doctor}) {
  const {pathname}=useLocation()
  const links=items=>items.map(([to,label,Icon])=><Link key={to} to={to} aria-current={(to==='/doctor'?pathname===to:pathname.startsWith(to))?'page':undefined} className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm transition ${(to==='/doctor'?pathname===to:pathname.startsWith(to))?'bg-teal-50 font-semibold text-teal-800':'text-slate-500 hover:bg-slate-50 hover:text-slate-900'}`}><Icon size={18}/>{label}</Link>)

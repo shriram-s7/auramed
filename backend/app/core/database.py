@@ -139,6 +139,22 @@ def ensure_sqlite_columns():
 ensure_sqlite_columns()
 
 
+def ensure_care_columns():
+    """Local SQLite compatibility; PostgreSQL uses Alembic 0008."""
+    if engine.dialect.name != "sqlite":
+        return
+    from sqlalchemy import inspect, text
+    if not inspect(engine).has_table("notifications"):
+        return
+    existing = {c["name"] for c in inspect(engine).get_columns("notifications")}
+    with engine.begin() as conn:
+        for name, kind in {"dedupe_key": "VARCHAR(255)", "provider_id": "VARCHAR(100)",
+                           "last_error": "TEXT", "next_attempt_at": "DATETIME"}.items():
+            if name not in existing:
+                conn.execute(text(f"ALTER TABLE notifications ADD COLUMN {name} {kind}"))
+        conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_notifications_dedupe_key ON notifications (dedupe_key)"))
+
+
 def get_db():
     db = SessionLocal()
     try:
