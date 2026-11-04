@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { HOSTED_DEMO } from '../../../config/demoAccess'
 import { Info, Maximize2, ScanSearch, X, ZoomIn } from 'lucide-react'
+import SecureImage from '../../common/SecureImage'
 
 function HeatmapLegend() {
   return (
@@ -22,9 +23,9 @@ function HeatmapComposite({ imageUrl, heatmapB64, blendedB64, showHeatmap }) {
   const displayUrl = blended ? `data:${blendedB64.startsWith('/9j/') ? 'image/jpeg' : 'image/png'};base64,${blendedB64}` : imageUrl
   return (
     <div className="relative h-full w-full overflow-hidden">
-      <img src={displayUrl} alt={blended ? 'Saved model input with Grad-CAM overlay' : 'Scan'} className={`absolute inset-0 h-full w-full ${HOSTED_DEMO ? 'object-contain' : 'object-cover'}`} />
+      <SecureImage src={displayUrl} alt={blended ? 'Saved model input with Grad-CAM overlay' : 'Scan'} className={`absolute inset-0 h-full w-full ${HOSTED_DEMO ? 'object-contain' : 'object-cover'}`} />
       {!blended && showHeatmap && heatmapB64 && (
-        <img
+        <SecureImage
           src={`data:image/png;base64,${heatmapB64}`}
           alt="Grad-CAM attention heatmap (red = high attention, blue = low attention)"
           className="pointer-events-none absolute inset-0 h-full w-full object-cover"
@@ -116,7 +117,7 @@ function AiFocusPanel({ imageUrl, module, result }) {
     )
   }
 
-  return <img src={imageUrl} alt="Scan" className="max-h-full max-w-full object-contain" />
+  return <SecureImage src={imageUrl} alt="Scan" className="max-h-full max-w-full object-contain" />
 }
 
 function ConfidenceBar({ value }) {
@@ -240,7 +241,7 @@ function ImageAnalysisSection({ result, sectionRef }) {
       <div className="mt-2 grid grid-cols-2 gap-3">
         <div className="relative flex h-44 flex-col items-center justify-center overflow-hidden rounded-lg border border-border bg-slate-950">
           {imageUrl ? (
-            <img
+            <SecureImage
               src={imageUrl}
               alt="Uploaded scan"
               className="max-h-full max-w-full object-contain"

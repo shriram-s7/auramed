@@ -1,8 +1,8 @@
+import logging
 import os
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 
 from app.api.routes.auth import router as auth_router
 from app.api.routes.doctor_dashboard import router as doctor_dashboard_router
@@ -78,12 +78,13 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception):
+    logging.getLogger("auramed").exception("Unhandled application error", exc_info=exc)
     return JSONResponse(
         status_code=500,
         content={
             "error": True,
-            "message": f"Internal server error: {str(exc)}",
-            "detail": f"Internal server error: {str(exc)}",
+            "message": "An unexpected error occurred. Please contact your administrator.",
+            "detail": "An unexpected error occurred. Please contact your administrator.",
             "code": 500,
         },
     )
@@ -108,31 +109,14 @@ app.include_router(doctor_scans_submission_router)
 app.include_router(recalls_router)
 
 os.makedirs(settings.upload_dir, exist_ok=True)
-app.mount("/uploads", StaticFiles(directory=settings.upload_dir), name="uploads")
+# Uploads are served only through authenticated, ownership-scoped routes (no public static mount).
+from app.api.routes.private_files import router as private_files_router
+app.include_router(private_files_router)
 
 
 @app.get("/api/health")
 def health_check():
     return {"status": "ok"}
-
-
-@app.get("/api/scans/{scan_id}/primary-image")
-def get_primary_image_alias(scan_id: str):
-    from app.core.database import SessionLocal
-    from app.models.scan import Scan
-    db = SessionLocal()
-    try:
-        scan = db.query(Scan).filter(Scan.id == scan_id).first()
-        if not scan:
-            from fastapi import HTTPException
-            raise HTTPException(status_code=404, detail="Scan not found")
-        return {
-            "scan_id": str(scan.id),
-            "image_url": f"/{scan.image_path}" if scan.image_path else None,
-            "image_path": scan.image_path,
-        }
-    finally:
-        db.close()
 
 
 @app.post("/api/reports/{report_id}/share")
