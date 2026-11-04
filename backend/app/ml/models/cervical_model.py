@@ -59,7 +59,8 @@ def load_cervical_model(model_path: str):
     Creates ViT-Base-Patch16-224 model with 5 output classes.
     Loads weights from disk or logs developer disclaimer.
     """
-    require_weights = os.getenv("REQUIRE_TRAINED_MODELS", "false").lower() == "true"
+    # Fail closed: a missing or incompatible checkpoint never yields predictions from random weights.
+    require_weights = True
     if require_weights and not os.path.isfile(model_path):
         raise FileNotFoundError(f"Required cervical weights missing: {model_path}")
     model = timm.create_model(
@@ -68,7 +69,7 @@ def load_cervical_model(model_path: str):
         num_classes=5,
     )
 
-    if os.path.exists(model_path):
+    if os.path.isfile(model_path):
         try:
             state_dict = torch.load(model_path, map_location="cpu", weights_only=False)
             if isinstance(state_dict, dict) and "model_state_dict" in state_dict:

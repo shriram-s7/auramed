@@ -49,12 +49,13 @@ def load_pcos_model(model_path: str) -> PCOSVisionModel:
     Loads custom ResNet-50 weights, automatically stripping 'network.' prefixes
     if exported from PyTorch Lightning or wrapped modules.
     """
-    require_weights = os.getenv("REQUIRE_TRAINED_MODELS", "false").lower() == "true"
+    # Fail closed: a missing or incompatible checkpoint never yields predictions from random weights.
+    require_weights = True
     if require_weights and not os.path.isfile(model_path):
         raise FileNotFoundError(f"Required PCOS weights missing: {model_path}")
     model = PCOSVisionModel()
 
-    if os.path.exists(model_path):
+    if os.path.isfile(model_path):
         try:
             state_dict = torch.load(model_path, map_location="cpu", weights_only=False)
             if isinstance(state_dict, dict) and "model_state_dict" in state_dict:

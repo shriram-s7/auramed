@@ -45,12 +45,13 @@ def load_breast_model(model_path: str) -> BreastCancerModel:
     Loads pretrained ResNet-50 weights or initializes development weights
     with explicit clinical disclaimer logging.
     """
-    require_weights = os.getenv("REQUIRE_TRAINED_MODELS", "false").lower() == "true"
+    # Fail closed: a missing or incompatible checkpoint never yields predictions from random weights.
+    require_weights = True
     if require_weights and not os.path.isfile(model_path):
         raise FileNotFoundError(f"Required breast weights missing: {model_path}")
     model = BreastCancerModel()
 
-    if os.path.exists(model_path):
+    if os.path.isfile(model_path):
         try:
             state_dict = torch.load(model_path, map_location="cpu", weights_only=False)
             if isinstance(state_dict, dict) and "model_state_dict" in state_dict:
