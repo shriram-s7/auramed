@@ -14,6 +14,7 @@ import ReportSectionsNav from '../../components/doctor/report/ReportSectionsNav'
 import ReportPreview from '../../components/doctor/report/ReportPreview'
 import ReportEditSectionPanel from '../../components/doctor/report/ReportEditSectionPanel'
 import SignReportModal from '../../components/doctor/report/SignReportModal'
+import ClinicalReviewPanel from '../../components/doctor/report/ClinicalReviewPanel'
 import ScheduleFollowupModal from '../../components/doctor/scan-results/ScheduleFollowupModal'
 import ScanResultsSkeleton from '../../components/doctor/scan-results/ScanResultsSkeleton'
 import {
@@ -89,6 +90,13 @@ function ScanReport() {
       })
       .finally(() => setLoading(false))
   }, [scanId])
+
+  // Re-read the report after a clinician review is saved so the on-screen draft matches the merged sections.
+  const reloadReport = async () => {
+    const res = await fetchReportForScan(scanId)
+    setReport(previous => ({ ...previous, ...res.data }))
+    setContent(res.data.content)
+  }
 
   const handleSelectSection = (secId) => {
     setActiveSection(secId)
@@ -223,6 +231,7 @@ function ScanReport() {
           </div>
         ) : content ? (
           <>
+            {!HOSTED_DEMO && <ClinicalReviewPanel scanId={scanId} locked={isSigned} onApplied={reloadReport} />}
             {!HOSTED_DEMO && !isSigned && <Disclosure title={isSigned ? 'Report layout and options' : 'Edit report'} description="Choose a section to edit. Changes appear in the preview below.">
               <div className="grid gap-6 md:grid-cols-[240px_1fr]">
                 <ReportSectionsNav activeSection={activeSection} onSelectSection={setActiveSection} options={content.options||{}} onOptionsChange={handleOptionsChange} template={content.template||'Standard Clinical Report'} onTemplateChange={handleTemplateChange} isPcos={module==='pcos'} module={module}/>

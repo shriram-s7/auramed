@@ -312,6 +312,12 @@ def sign_report(
             "report": format_report_response(db, report),
         }
 
+    # A clinician review started for this visit must be complete before the report is finalized.
+    from app.services.clinical_record import signing_blocker
+    blocker = signing_blocker(report.scan)
+    if blocker:
+        raise HTTPException(status_code=422, detail=blocker)
+
     # Validate report has required sections, populating defaults if missing
     content = dict(report.content or {})
     if not (content.get("patient_info") or content.get("patient_information")):
