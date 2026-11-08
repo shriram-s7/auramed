@@ -2,7 +2,7 @@
 
 **Team OncoCatch** connects screening evidence, doctor review, reports and patient follow-up across breast screening, cervical cytology and PCOS assessment.
 
-[Live public demo](https://auramed-theta.vercel.app) · [Recorded demonstration](https://youtu.be/Dbne7Zs1pR8) · [Models & releases](https://github.com/shriram-s7/auramed/releases/tag/v1.0.0) · [Editable presentation](docs/OncoCatch_AuraMed_Presentation.pptx)
+[Live public demo](https://auramed-theta.vercel.app) · [Recorded demonstration](https://youtu.be/Dbne7Zs1pR8) · [Models & releases](https://github.com/shriram-s7/auramed/releases/tag/v1.0.0) · [Editable presentation](docs/OncoCatch_AuraMed_Presentation.pptx) · [GitHub](https://github.com/shriram-s7/auramed) · AWS deployment reference: [auramed-aws](https://github.com/shriram-s7/auramed-aws)
 
 > Research and demonstration prototype. Clinical accuracy and regulatory approval have not been established. Model attention maps support interpretation; they do not establish a diagnosis. PCOS is an endocrine condition, not cancer.
 
@@ -56,6 +56,18 @@ The hosted adapter rejects unsupported inputs and writes instead of inventing pr
 | Admin | testadmin1@auramed.com | Admin@123 |
 
 These are intentionally public test accounts, also seeded by the local SQLite demo launcher on first use. They are not production credentials.
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React, React Router, Recharts, Axios, Vite (Vercel for the public demo) |
+| Backend | FastAPI, Uvicorn, SQLAlchemy, Alembic, Pydantic |
+| Database | PostgreSQL (`docker-compose.yml`) or SQLite (local demo launcher) |
+| ML | PyTorch, torchvision, timm, OpenCV, NumPy, Pillow (breast, cervical and PCOS models) |
+| Auth | JWT (python-jose), bcrypt via passlib |
+| Reports and jobs | ReportLab and WeasyPrint for PDFs, APScheduler for reminders |
+| Messaging | SMTP email; optional Twilio SMS/WhatsApp (credentials via `backend/.env`) |
 
 ## Architecture
 
@@ -127,6 +139,8 @@ cd ../frontend && npm test && npm run build
 ```
 
 Several backend tests assume the seeded demo database and fixed demo accounts. At the time of the merge the backend suite had **119 passing, 12 failing and 11 erroring** tests; the same 23 failed or errored on the unmerged base, so none were introduced by the merge (see `CLEANUP_LOG.md` in the parent folder for the list). `tests/test_training_environment.py` needs scikit-learn and the training scripts, which are not in `requirements.txt`.
+
+Frontend Node tests (`node --test tests/workflow.test.js tests/hostedDemo.test.js`), run while writing this README: **14 tests, 13 passed, 1 failed**. The backend suite was not re-run here (it needs the model and training dependencies).
 
 ## Known limitations
 
